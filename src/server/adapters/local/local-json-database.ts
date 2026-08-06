@@ -26,25 +26,15 @@ import {
   GenerationJobSchema,
   UserSchema,
 } from "@/domain/entities";
-import type { AnalyticsEventRepository } from "@/server/ports/analytics-events";
-import type { AssetRepository } from "@/server/ports/assets";
-import type { DeckCollaboratorRepository } from "@/server/ports/deck-collaborators";
-import type {
-  DeckListFilter,
-  DeckMetadataPatch,
-  DeckRepository,
-  DeckWriteResult,
-} from "@/server/ports/decks";
+import type { DataAdapter } from "@/server/adapters/data-adapter";
+import type { DeckListFilter, DeckMetadataPatch, DeckWriteResult } from "@/server/ports/decks";
 import {
   DuplicateEntityError,
   EntityNotFoundError,
   RevisionConflictError,
 } from "@/server/ports/errors";
-import type { ExportRecordPatch, ExportRecordRepository } from "@/server/ports/export-records";
-import type { GenerationJobPatch, GenerationJobRepository } from "@/server/ports/generation-jobs";
-import type { OrganizationRepository } from "@/server/ports/organizations";
-import type { ThemeRepository } from "@/server/ports/themes";
-import type { UserRepository } from "@/server/ports/users";
+import type { ExportRecordPatch } from "@/server/ports/export-records";
+import type { GenerationJobPatch } from "@/server/ports/generation-jobs";
 
 import { parseLocalDatabase } from "./migrations";
 import { LOCAL_DATABASE_VERSION, type LocalDatabase, LocalDatabaseSchema } from "./schema";
@@ -127,18 +117,7 @@ export type LocalJsonDatabaseOptions = {
   seed?: boolean;
 };
 
-export class LocalJsonDatabaseAdapter
-  implements
-    UserRepository,
-    OrganizationRepository,
-    DeckRepository,
-    DeckCollaboratorRepository,
-    ThemeRepository,
-    AssetRepository,
-    GenerationJobRepository,
-    ExportRecordRepository,
-    AnalyticsEventRepository
-{
+export class LocalJsonDatabaseAdapter implements DataAdapter {
   readonly dataDir: string;
   readonly filePath: string;
   private readonly seed: boolean;

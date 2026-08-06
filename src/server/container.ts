@@ -1,10 +1,9 @@
 import "server-only";
 
+import type { DataAdapter } from "@/server/adapters/data-adapter";
+import { createDataAdapter } from "@/server/adapters/data-adapter-factory";
 import { DeterministicDeckGenerator } from "@/server/adapters/local/deterministic-deck-generator";
-import {
-  LocalJsonDatabaseAdapter,
-  type LocalJsonDatabaseOptions,
-} from "@/server/adapters/local/local-json-database";
+import type { LocalJsonDatabaseOptions } from "@/server/adapters/local/local-json-database";
 import { PassportIdentityAdapter } from "@/server/adapters/vercel/passport-identity-adapter";
 import type { IdentityProvider } from "@/server/ports/identity";
 import { AnalyticsService } from "@/server/services/analytics-service";
@@ -17,7 +16,7 @@ import { LibraryService } from "@/server/services/library-service";
 import { SharingService } from "@/server/services/sharing-service";
 
 export type ServerContainer = {
-  storage: LocalJsonDatabaseAdapter;
+  storage: DataAdapter;
   authService: AuthService;
   analyticsService: AnalyticsService;
   deckPermissionService: DeckPermissionService;
@@ -29,17 +28,19 @@ export type ServerContainer = {
 };
 
 export type ServerContainerOptions = {
+  dataAdapter?: DataAdapter;
+  dataAdapterName?: string;
   localDatabase?: LocalJsonDatabaseOptions;
   identityProvider?: IdentityProvider;
 };
 
 export function createServerContainer(options: ServerContainerOptions = {}): ServerContainer {
-  const adapterName = process.env.DATA_ADAPTER ?? "local";
-  if (adapterName !== "local") {
-    throw new Error(`Unsupported DATA_ADAPTER: ${adapterName}`);
-  }
-
-  const storage = new LocalJsonDatabaseAdapter(options.localDatabase);
+  const storage =
+    options.dataAdapter ??
+    createDataAdapter({
+      adapterName: options.dataAdapterName,
+      localDatabase: options.localDatabase,
+    });
   const identityProvider = options.identityProvider ?? new PassportIdentityAdapter();
   const deckPermissionService = new DeckPermissionService({
     collaborators: storage,
