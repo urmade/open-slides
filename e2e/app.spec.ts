@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { stat } from "node:fs/promises";
 
 test("redirects to the authenticated deck library", async ({ page }) => {
   await page.goto("/");
@@ -81,4 +82,44 @@ test("shows managed sharing and organization insights", async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Exports by format" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Theme popularity" })).toBeVisible();
+});
+
+test("generates, edits, presents, and exports an editable deck", async ({ page }) => {
+  await page.goto("/decks/new");
+  await page.getByLabel("Deck title").fill("Generation export check");
+  await page
+    .getByLabel("Prompt or brief")
+    .fill(
+      "Grok Slides turns a focused brief into a structured narrative. Teams can refine every page and keep a clear revision history.\n\nThe result stays editable, shareable, and ready to present.",
+    );
+  await page.getByRole("button", { name: "Generate deck" }).click();
+
+  await expect(page).toHaveURL(/\/decks\/deck-[^/]+$/, { timeout: 15_000 });
+  await expect(page.getByText("Generation export check", { exact: true }).first()).toBeVisible();
+
+  const titleField = page.getByLabel("Title").first();
+  await titleField.fill("Generation export verified");
+  await expect(page.getByText(/Saved · R2/)).toBeVisible({ timeout: 10_000 });
+
+  const themeSelect = page.getByLabel("Deck theme");
+  await themeSelect.selectOption("theme-aurora");
+  await expect(page.getByText(/Saved · R3/)).toBeVisible({ timeout: 10_000 });
+
+  const presentLink = page.getByRole("link", { name: "Present" });
+  await expect(presentLink).toBeVisible();
+  const presentHref = await presentLink.getAttribute("href");
+  expect(presentHref).toMatch(/\/present$/);
+
+  await page.getByLabel("Export deck").click();
+  const downloadPromise = page.waitForEvent("download", { timeout: 30_000 });
+  await page.getByRole("button", { name: /Editable PowerPoint/ }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("generation-export-check.pptx");
+  const downloadPath = await download.path();
+  expect(downloadPath).not.toBeNull();
+  expect((await stat(downloadPath!)).size).toBeGreaterThan(5_000);
+
+  await page.goto(presentHref!);
+  await expect(page.getByRole("link", { name: "Exit presentation" })).toBeVisible();
+  await expect(page.getByText("Generation export verified", { exact: true })).toBeVisible();
 });
