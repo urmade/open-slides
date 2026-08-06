@@ -1612,8 +1612,10 @@ select:focus-visible {
   }
 
   .mobile-header {
-    position: sticky;
+    position: fixed;
     top: 0;
+    right: 0;
+    left: 0;
     z-index: 40;
     height: 64px;
     padding: 0 18px;
@@ -1624,6 +1626,16 @@ select:focus-visible {
     background: color-mix(in srgb, var(--sidebar) 96%, transparent);
     box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08);
     backdrop-filter: blur(14px);
+  }
+
+  .workspace-main {
+    min-height: 100dvh;
+    padding-top: 64px;
+  }
+
+  .workspace-main > .deck-editor-root {
+    height: calc(100dvh - 64px);
+    min-height: 0;
   }
 
   .mobile-menu-button {

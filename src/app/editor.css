@@ -2029,7 +2029,7 @@
   }
 
   .editor-property-panel.is-mobile-open {
-    position: fixed;
+    position: absolute;
     inset: 58px 0 0;
     z-index: 60;
     width: 100%;
