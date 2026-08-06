@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   deleteDeck: vi.fn(),
   effectiveRole: vi.fn(),
   getOrganizationMembership: vi.fn(),
+  getThemeById: vi.fn(),
+  getAssetById: vi.fn(),
 }));
 
 vi.mock("@/server/auth", () => ({
@@ -22,7 +24,7 @@ vi.mock("@/server/container", () => ({
   getServerContainer: mocks.getServerContainer,
 }));
 
-import { DELETE, PATCH } from "./route";
+import { DELETE, GET, PATCH } from "./route";
 
 const actor = { userId: "user-test" };
 const context = { params: Promise.resolve({ deckId: "deck-test" }) };
@@ -64,6 +66,8 @@ beforeEach(() => {
   });
   mocks.deleteDeck.mockResolvedValue({ ...deck, deletedAt: "2026-02-01T00:00:00.000Z" });
   mocks.effectiveRole.mockResolvedValue("owner");
+  mocks.getThemeById.mockResolvedValue(null);
+  mocks.getAssetById.mockResolvedValue(null);
   mocks.getServerContainer.mockReturnValue({
     deckService: {
       readDeck: mocks.readDeck,
@@ -75,11 +79,28 @@ beforeEach(() => {
     },
     storage: {
       getOrganizationMembership: mocks.getOrganizationMembership,
+      getThemeById: mocks.getThemeById,
+      getAssetById: mocks.getAssetById,
     },
   } as unknown as ServerContainer);
 });
 
 describe("/api/decks/[deckId]", () => {
+  it("returns editor resources with the authenticated deck detail", async () => {
+    const response = await GET(new Request("http://localhost/api/decks/deck-test"), context);
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      data: {
+        deck,
+        revision,
+        access: "owner",
+        theme: null,
+        assets: [],
+      },
+    });
+  });
+
   it("reauthenticates and uses the existing document for metadata-only updates", async () => {
     const request = new Request("http://localhost/api/decks/deck-test", {
       method: "PATCH",

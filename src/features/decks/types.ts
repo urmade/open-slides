@@ -1,5 +1,8 @@
+import type { DeckPage } from "@/domain/deck-document";
 import type { EffectiveDeckRole } from "@/domain/deck-permissions";
-import type { DeckMetadata, DeckRevision, Organization } from "@/domain/entities";
+import type { DesignSystemTokens } from "@/domain/design-system";
+import type { Asset, DeckMetadata, DeckRevision, Organization, Theme } from "@/domain/entities";
+import type { RenderAsset } from "@/features/deck-editor/rendering";
 
 export type AccessibleDeckRole = Exclude<EffectiveDeckRole, null>;
 
@@ -11,9 +14,17 @@ export type DeckDetail = {
   deck: DeckMetadata;
   revision: DeckRevision;
   access: AccessibleDeckRole;
+  theme: Theme | null;
+  assets: Asset[];
 };
 
 export type WorkspaceOrganization = Pick<Organization, "id" | "name" | "slug">;
+
+export type DeckPreview = {
+  page: DeckPage;
+  tokens: DesignSystemTokens | null;
+  assets: RenderAsset[];
+};
 
 export type ApiErrorPayload = {
   error: {

@@ -3,7 +3,11 @@ import { z } from "zod";
 import { requireIdentity } from "@/server/auth";
 import { getServerContainer } from "@/server/container";
 import { apiErrorResponse, InvalidRequestError, readJsonBody } from "@/server/http/api-errors";
-import { requireOrganizationMembership, summarizeDeck } from "@/server/http/deck-api";
+import {
+  deckDetailData,
+  requireOrganizationMembership,
+  summarizeDeck,
+} from "@/server/http/deck-api";
 import { DeleteDeckRequestSchema, UpdateDeckRequestSchema } from "@/server/http/deck-schemas";
 
 type DeckRouteContext = {
@@ -21,8 +25,7 @@ export async function GET(request: Request, context: DeckRouteContext) {
     );
     const container = getServerContainer();
     const result = await container.deckService.readDeck({ actor, deckId, revision });
-    const access = (await summarizeDeck(container, actor, result.deck)).access;
-    return Response.json({ data: { ...result, access } });
+    return Response.json({ data: await deckDetailData(container, actor, result) });
   } catch (error) {
     return apiErrorResponse(error);
   }

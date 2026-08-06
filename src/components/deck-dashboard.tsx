@@ -1,12 +1,16 @@
 "use client";
 
 import { ArrowUpRight, Copy, Plus, Search, ShieldCheck, Trash2, X } from "lucide-react";
+import Link from "next/link";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 
+import { SlideCanvas } from "@/components/deck-editor/slide-canvas";
+import { StructuredSlide } from "@/components/deck-editor/structured-slide";
 import { type DeckFilter, type DeckSort, filterAndSortDecks } from "@/features/decks/deck-list";
 import type {
   ApiDataPayload,
   ApiErrorPayload,
+  DeckPreview,
   DeckSummary,
   WorkspaceOrganization,
 } from "@/features/decks/types";
@@ -15,6 +19,7 @@ type DeckDashboardProps = {
   initialDecks: DeckSummary[];
   organizations: WorkspaceOrganization[];
   userId: string;
+  previews?: Record<string, DeckPreview>;
 };
 
 type DialogState =
@@ -82,7 +87,21 @@ async function apiRequest<T>(url: string, init: RequestInit): Promise<T> {
   return payload.data;
 }
 
-function DeckThumbnail({ deck }: { deck: DeckSummary }) {
+function DeckThumbnail({ deck, preview }: { deck: DeckSummary; preview?: DeckPreview }) {
+  if (preview) {
+    return (
+      <div className="deck-thumbnail deck-thumbnail-rendered" role="img" aria-label="First slide">
+        <SlideCanvas flat>
+          <StructuredSlide
+            page={preview.page}
+            tokens={preview.tokens}
+            assets={preview.assets}
+            pageNumber={1}
+          />
+        </SlideCanvas>
+      </div>
+    );
+  }
   return (
     <div className="deck-thumbnail" role="img" aria-label="Thumbnail placeholder">
       <div className="thumbnail-folio">
@@ -101,9 +120,11 @@ function DeckThumbnail({ deck }: { deck: DeckSummary }) {
 
 function DeckCard({
   deck,
+  preview,
   onAction,
 }: {
   deck: DeckSummary;
+  preview?: DeckPreview;
   onAction: (dialog: DialogState) => void;
 }) {
   const canEdit = deck.access === "owner" || deck.access === "editor";
@@ -111,7 +132,13 @@ function DeckCard({
 
   return (
     <article className="deck-card">
-      <DeckThumbnail deck={deck} />
+      <Link
+        className="deck-thumbnail-link"
+        href={`/decks/${encodeURIComponent(deck.id)}`}
+        aria-label={`${canEdit ? "Edit" : "Open"} ${deck.title}`}
+      >
+        <DeckThumbnail deck={deck} preview={preview} />
+      </Link>
       <div className="deck-card-body">
         <div className="deck-card-heading">
           <div>
@@ -133,15 +160,20 @@ function DeckCard({
         </div>
       </div>
       <div className="deck-card-actions">
-        <button type="button" onClick={() => onAction({ type: "duplicate", deck })}>
-          <Copy aria-hidden="true" size={15} />
-          Duplicate
-        </button>
+        <Link href={`/decks/${encodeURIComponent(deck.id)}`}>
+          <ArrowUpRight aria-hidden="true" size={15} />
+          {canEdit ? "Edit" : "Open"}
+        </Link>
         {canEdit ? (
-          <button type="button" onClick={() => onAction({ type: "rename", deck })}>
-            <ArrowUpRight aria-hidden="true" size={15} />
-            Rename
-          </button>
+          <>
+            <button type="button" onClick={() => onAction({ type: "duplicate", deck })}>
+              <Copy aria-hidden="true" size={15} />
+              Duplicate
+            </button>
+            <button type="button" onClick={() => onAction({ type: "rename", deck })}>
+              Rename
+            </button>
+          </>
         ) : null}
         {canDelete ? (
           <button
@@ -387,7 +419,12 @@ function DeckActionDialog({
   );
 }
 
-export function DeckDashboard({ initialDecks, organizations, userId }: DeckDashboardProps) {
+export function DeckDashboard({
+  initialDecks,
+  organizations,
+  userId,
+  previews = {},
+}: DeckDashboardProps) {
   const [decks, setDecks] = useState(initialDecks);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<DeckFilter>("all");
@@ -530,7 +567,7 @@ export function DeckDashboard({ initialDecks, organizations, userId }: DeckDashb
       {visibleDecks.length > 0 ? (
         <section className="deck-grid" aria-label="Accessible decks">
           {visibleDecks.map((deck) => (
-            <DeckCard deck={deck} key={deck.id} onAction={setDialog} />
+            <DeckCard deck={deck} key={deck.id} preview={previews[deck.id]} onAction={setDialog} />
           ))}
         </section>
       ) : decks.length === 0 ? (

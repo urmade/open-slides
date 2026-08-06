@@ -39,6 +39,7 @@ describe("DeckDashboard", () => {
     expect(html).toContain("Presentations with a point of view.");
     expect(html).toContain("The Analytical Engine");
     expect(html).toContain("Owner");
+    expect(html).toContain(">Edit<");
     expect(html).toContain("Duplicate");
     expect(html).toContain("Rename");
     expect(html).toContain("Delete");
@@ -54,7 +55,8 @@ describe("DeckDashboard", () => {
     );
 
     expect(html).toContain("View only");
-    expect(html).toContain("Duplicate");
+    expect(html).toContain(">Open<");
+    expect(html).not.toContain(">Duplicate<");
     expect(html).not.toContain(">Rename<");
     expect(html).not.toContain(">Delete<");
   });
