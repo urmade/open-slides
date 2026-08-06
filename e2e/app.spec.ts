@@ -114,7 +114,7 @@ test("generates, edits, presents, and exports an editable deck", async ({ page }
   const downloadPromise = page.waitForEvent("download", { timeout: 30_000 });
   await page.getByRole("button", { name: /Editable PowerPoint/ }).click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toBe("generation-export-check.pptx");
+  expect(download.suggestedFilename()).toBe("Generation export check.pptx");
   const downloadPath = await download.path();
   expect(downloadPath).not.toBeNull();
   expect((await stat(downloadPath!)).size).toBeGreaterThan(5_000);
