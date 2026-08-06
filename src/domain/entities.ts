@@ -135,15 +135,17 @@ export const GenerationJobSchema = z
   })
   .strict();
 
+export const ExportFormatSchema = z.enum(["pptx", "pdf", "html"]);
+export const ExportStatusSchema = z.enum(["started", "completed", "failed"]);
+
 export const ExportRecordSchema = z
   .object({
     id: EntityIdSchema,
     deckId: EntityIdSchema,
     deckRevision: z.number().int().positive(),
     actorId: EntityIdSchema,
-    format: z.enum(["pptx", "pdf"]),
-    status: z.enum(["queued", "running", "succeeded", "failed"]),
-    storageKey: z.string().trim().min(1).max(1_000).nullable(),
+    format: ExportFormatSchema,
+    status: ExportStatusSchema,
     error: z.string().trim().min(1).max(10_000).nullable(),
     createdAt: TimestampSchema,
     completedAt: TimestampSchema.nullable(),
@@ -172,6 +174,8 @@ export type DeckCollaborator = z.infer<typeof DeckCollaboratorSchema>;
 export type Theme = z.infer<typeof ThemeSchema>;
 export type Asset = z.infer<typeof AssetSchema>;
 export type GenerationJob = z.infer<typeof GenerationJobSchema>;
+export type ExportFormat = z.infer<typeof ExportFormatSchema>;
+export type ExportStatus = z.infer<typeof ExportStatusSchema>;
 export type ExportRecord = z.infer<typeof ExportRecordSchema>;
 export type AnalyticsEvent = z.infer<typeof AnalyticsEventSchema>;
 

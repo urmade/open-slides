@@ -476,7 +476,7 @@ describe("migration and parser utilities", () => {
       revisions: deckRevisions,
     });
 
-    expect(migrated.databaseVersion).toBe(2);
+    expect(migrated.databaseVersion).toBe(3);
     expect(migrated.organizationMemberships).toHaveLength(2);
     expect(migrated.deckRevisions).toHaveLength(1);
     expect(migrated.deckCollaborators).toEqual(seeded.deckCollaborators);
@@ -502,7 +502,7 @@ describe("migration and parser utilities", () => {
       users: legacyUsers,
     });
 
-    expect(migrated.databaseVersion).toBe(2);
+    expect(migrated.databaseVersion).toBe(3);
     expect(migrated.deckCollaborators).toEqual([]);
     expect(migrated.users).toMatchObject([
       {
@@ -514,6 +514,42 @@ describe("migration and parser utilities", () => {
         id: "user-grace",
         passportIssuer: "https://grok-slides.local/migrated",
         passportSubject: "user-grace",
+      },
+    ]);
+  });
+
+  it("migrates version-two export records without output storage pointers", () => {
+    const seeded = createSeedDatabase();
+    const migrated = parseLocalDatabase({
+      ...seeded,
+      databaseVersion: 2,
+      exportRecords: [
+        {
+          id: "export-legacy",
+          deckId: "deck-sample",
+          deckRevision: 1,
+          actorId: "user-ada",
+          format: "pdf",
+          status: "succeeded",
+          storageKey: "exports/legacy.pdf",
+          error: null,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          completedAt: "2026-01-01T00:00:01.000Z",
+        },
+      ],
+    });
+
+    expect(migrated.exportRecords).toEqual([
+      {
+        id: "export-legacy",
+        deckId: "deck-sample",
+        deckRevision: 1,
+        actorId: "user-ada",
+        format: "pdf",
+        status: "completed",
+        error: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        completedAt: "2026-01-01T00:00:01.000Z",
       },
     ]);
   });
@@ -588,8 +624,7 @@ describe("LocalJsonDatabaseAdapter secondary repository contracts", () => {
       deckRevision: 1,
       actorId: actor.userId,
       format: "pptx",
-      status: "queued",
-      storageKey: null,
+      status: "started",
       error: null,
       createdAt,
       completedAt: null,
@@ -610,6 +645,11 @@ describe("LocalJsonDatabaseAdapter secondary repository contracts", () => {
       updatedAt: "2026-03-01T00:00:01.000Z",
     });
     await adapter.createExportRecord(exportRecord);
+    const completedExport = await adapter.updateExportRecord(exportRecord.id, {
+      status: "completed",
+      error: null,
+      completedAt: "2026-03-01T00:00:02.000Z",
+    });
     await adapter.appendAnalyticsEvent(event);
 
     const restarted = new LocalJsonDatabaseAdapter({ dataDir, seed: false });
@@ -617,7 +657,9 @@ describe("LocalJsonDatabaseAdapter secondary repository contracts", () => {
     await expect(restarted.getGenerationJobById(job.id)).resolves.toMatchObject({
       status: "running",
     });
-    await expect(restarted.listExportRecordsForDeck("deck-test")).resolves.toEqual([exportRecord]);
+    await expect(restarted.listExportRecordsForDeck("deck-test")).resolves.toEqual([
+      completedExport,
+    ]);
     await expect(restarted.listAnalyticsEvents({ name: "deck.created" })).resolves.toEqual([event]);
     await expect(restarted.deleteAsset(asset.id)).resolves.toBe(true);
     await expect(restarted.getAssetById(asset.id)).resolves.toBeNull();

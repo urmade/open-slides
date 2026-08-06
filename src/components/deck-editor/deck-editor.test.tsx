@@ -51,6 +51,9 @@ describe("DeckEditorWorkspace viewer behavior", () => {
     expect(html).toContain("View only");
     expect(html).toContain("Visible speaker note");
     expect(html).toContain("Present");
+    expect(html).toContain("Editable PowerPoint");
+    expect(html).toContain("PDF");
+    expect(html).toContain("HTML");
     expect(html).not.toContain('aria-label="Save now"');
     expect(html).not.toContain('aria-label="Undo"');
     expect(html).not.toContain("Duplicate current slide");

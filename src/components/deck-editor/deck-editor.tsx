@@ -33,7 +33,7 @@ import {
 } from "@/features/deck-editor/page-operations";
 import { toRenderAssets } from "@/features/deck-editor/rendering";
 import type { DeckDetail } from "@/features/decks/types";
-
+import { ExportMenu } from "./export-menu";
 import { OverviewGrid } from "./overview-grid";
 import { PropertyPanel } from "./property-panel";
 import { SlideCanvas } from "./slide-canvas";
@@ -64,6 +64,20 @@ function isTypingTarget(target: EventTarget | null): boolean {
     target instanceof HTMLElement &&
     (target.matches("input, textarea, select") || target.isContentEditable)
   );
+}
+
+function exportDisabledReason(state: EditorState): string | undefined {
+  switch (state.saveStatus) {
+    case "saved":
+      return undefined;
+    case "dirty":
+    case "saving":
+      return "Wait for changes to finish saving before exporting.";
+    case "error":
+      return "Resolve the save error before exporting.";
+    case "conflict":
+      return "Resolve the revision conflict before exporting.";
+  }
 }
 
 export function DeckEditor({ deckId }: DeckEditorProps) {
@@ -369,13 +383,23 @@ export function DeckEditorWorkspace({ initialDetail }: { initialDetail: DeckDeta
             <Grid2X2 aria-hidden="true" />
           </button>
         </div>
-        <Link
-          className="editor-present-link"
-          href={`/decks/${encodeURIComponent(initialDetail.deck.id)}/present`}
-        >
-          <Presentation aria-hidden="true" />
-          Present
-        </Link>
+        <div className="editor-toolbar-actions">
+          <ExportMenu
+            deckId={initialDetail.deck.id}
+            title={initialDetail.deck.title}
+            document={state.document}
+            theme={resources.theme}
+            assets={resources.assets}
+            disabledReason={exportDisabledReason(state)}
+          />
+          <Link
+            className="editor-present-link"
+            href={`/decks/${encodeURIComponent(initialDetail.deck.id)}/present`}
+          >
+            <Presentation aria-hidden="true" />
+            Present
+          </Link>
+        </div>
       </header>
 
       {state.saveStatus === "error" ? (

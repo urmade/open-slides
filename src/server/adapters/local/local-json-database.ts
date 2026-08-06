@@ -39,7 +39,7 @@ import {
   EntityNotFoundError,
   RevisionConflictError,
 } from "@/server/ports/errors";
-import type { ExportRecordRepository } from "@/server/ports/export-records";
+import type { ExportRecordPatch, ExportRecordRepository } from "@/server/ports/export-records";
 import type { GenerationJobPatch, GenerationJobRepository } from "@/server/ports/generation-jobs";
 import type { OrganizationRepository } from "@/server/ports/organizations";
 import type { ThemeRepository } from "@/server/ports/themes";
@@ -669,6 +669,24 @@ export class LocalJsonDatabaseAdapter
         .filter((record) => record.deckId === deckId)
         .toSorted(compareByCreatedAt),
     );
+  }
+
+  async updateExportRecord(id: string, patch: ExportRecordPatch): Promise<ExportRecord> {
+    return this.mutate((database) => {
+      const index = database.exportRecords.findIndex((record) => record.id === id);
+      const record = database.exportRecords[index];
+      if (!record) {
+        throw new EntityNotFoundError("ExportRecord", id);
+      }
+      const updated = ExportRecordSchema.parse({
+        ...record,
+        status: patch.status,
+        error: patch.error,
+        completedAt: patch.completedAt,
+      });
+      database.exportRecords[index] = updated;
+      return updated;
+    });
   }
 
   async appendAnalyticsEvent(input: AnalyticsEvent): Promise<AnalyticsEvent> {

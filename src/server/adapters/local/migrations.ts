@@ -47,6 +47,26 @@ function migrateUsers(value: unknown): unknown[] {
   });
 }
 
+function migrateExportRecords(value: unknown): unknown[] {
+  return arrayValue(value).map((record) => {
+    if (!isRecord(record)) {
+      return record;
+    }
+    const { storageKey: _storageKey, ...rest } = record;
+    const status =
+      record.status === "succeeded"
+        ? "completed"
+        : record.status === "queued" || record.status === "running"
+          ? "started"
+          : record.status;
+    return {
+      ...rest,
+      status,
+      completedAt: status === "started" ? null : record.completedAt,
+    };
+  });
+}
+
 export function migrateLocalDatabase(input: unknown): LocalDatabase {
   if (!isRecord(input)) {
     return LocalDatabaseSchema.parse(input);
@@ -57,6 +77,7 @@ export function migrateLocalDatabase(input: unknown): LocalDatabase {
     version !== undefined &&
     version !== 0 &&
     version !== 1 &&
+    version !== 2 &&
     version !== LOCAL_DATABASE_VERSION
   ) {
     throw new UnsupportedLocalDatabaseVersionError(version);
@@ -73,7 +94,7 @@ export function migrateLocalDatabase(input: unknown): LocalDatabase {
     themes: arrayValue(input.themes),
     assets: arrayValue(input.assets),
     generationJobs: arrayValue(input.generationJobs),
-    exportRecords: arrayValue(input.exportRecords),
+    exportRecords: migrateExportRecords(input.exportRecords),
     analyticsEvents: arrayValue(input.analyticsEvents),
   };
 

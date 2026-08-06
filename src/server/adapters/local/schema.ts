@@ -14,7 +14,7 @@ import {
   UserSchema,
 } from "@/domain/entities";
 
-export const LOCAL_DATABASE_VERSION = 2 as const;
+export const LOCAL_DATABASE_VERSION = 3 as const;
 
 export const LocalDatabaseSchema = z
   .object({
