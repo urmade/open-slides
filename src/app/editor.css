@@ -662,6 +662,11 @@
   justify-self: end;
 }
 
+.editor-mobile-properties-button,
+.editor-mobile-properties-close {
+  display: none;
+}
+
 .editor-theme-select {
   height: 36px;
   padding: 0 9px;
@@ -1197,6 +1202,12 @@
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid var(--line);
+}
+
+.editor-property-header-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }
 
 .editor-thumbnail-rail > header > div,
@@ -1995,6 +2006,47 @@
 
   .editor-property-panel {
     display: none;
+  }
+
+  .editor-mobile-properties-button {
+    min-height: 36px;
+    padding: 0 10px;
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    border: 1px solid var(--line-strong);
+    border-radius: 2px;
+    color: var(--ink-soft);
+    background: var(--paper);
+    font-size: 0.65rem;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+
+  .editor-mobile-properties-button svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .editor-property-panel.is-mobile-open {
+    position: fixed;
+    inset: 58px 0 0;
+    z-index: 60;
+    width: 100%;
+    display: flex;
+    border-left: 0;
+    background: var(--paper);
+  }
+
+  .editor-mobile-properties-close {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    place-items: center;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    color: var(--ink-soft);
+    background: transparent;
   }
 
   .editor-slide-viewport {

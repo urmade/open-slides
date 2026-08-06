@@ -2442,6 +2442,7 @@ select:focus-visible {
 
 .library-card-copy h2 {
   margin: 11px 0 0;
+  overflow-wrap: anywhere;
   font-family: Georgia, "Times New Roman", serif;
   font-size: 1.55rem;
   font-weight: 600;

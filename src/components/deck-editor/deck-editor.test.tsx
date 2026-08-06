@@ -55,6 +55,9 @@ describe("DeckEditorWorkspace viewer behavior", () => {
     expect(html).toContain("Editable PowerPoint");
     expect(html).toContain("PDF");
     expect(html).toContain("HTML");
+    expect(html).toContain('aria-controls="slide-properties-panel"');
+    expect(html).toContain("Slide details");
+    expect(html).toContain('id="slide-properties-panel"');
     expect(html).not.toContain('aria-label="Save now"');
     expect(html).not.toContain('aria-label="Undo"');
     expect(html).not.toContain("Duplicate current slide");
@@ -106,6 +109,7 @@ describe("DeckEditorWorkspace viewer behavior", () => {
     );
 
     expect(html).toContain('aria-label="Deck theme"');
+    expect(html).toContain("Edit slide");
     expect(html).toContain("Named theme");
     expect(html).toContain("Cover artwork.svg");
     expect(html).not.toContain("Background asset ID");

@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Grid2X2,
   LoaderCircle,
+  PanelRight,
   Presentation,
   Redo2,
   Save,
@@ -142,6 +143,7 @@ export function DeckEditorWorkspace({ initialDetail }: { initialDetail: DeckDeta
   const [current, setCurrent] = useState(0);
   const [access, setAccess] = useState(initialDetail.access);
   const [overviewOpen, setOverviewOpen] = useState(false);
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [resources, setResources] = useState(() => ({
     themes: initialDetail.themes,
     assets: initialDetail.assets,
@@ -395,6 +397,16 @@ export function DeckEditorWorkspace({ initialDetail }: { initialDetail: DeckDeta
           </button>
         </div>
         <div className="editor-toolbar-actions">
+          <button
+            className="editor-mobile-properties-button"
+            type="button"
+            aria-controls="slide-properties-panel"
+            aria-expanded={mobilePanelOpen}
+            onClick={() => setMobilePanelOpen((open) => !open)}
+          >
+            <PanelRight aria-hidden="true" />
+            <span>{canEdit ? "Edit slide" : "Slide details"}</span>
+          </button>
           {canEdit ? (
             <label className="editor-theme-select">
               <span>Theme</span>
@@ -519,10 +531,12 @@ export function DeckEditorWorkspace({ initialDetail }: { initialDetail: DeckDeta
           pageNumber={current + 1}
           pageCount={pages.length}
           canEdit={canEdit}
+          mobileOpen={mobilePanelOpen}
           assets={resources.assets}
           onChange={updatePage}
           onDuplicate={canEdit ? () => copyPage(current) : undefined}
           onDelete={canEdit ? () => removePage(current) : undefined}
+          onMobileClose={() => setMobilePanelOpen(false)}
         />
       </div>
       <OverviewGrid

@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, Trash2 } from "lucide-react";
+import { Copy, Trash2, X } from "lucide-react";
 
 import type { BulletItem, CardsPage, DeckPage, TwoColumnPage } from "@/domain/deck-document";
 import type { Asset } from "@/domain/entities";
@@ -11,10 +11,12 @@ type PropertyPanelProps = {
   pageNumber: number;
   pageCount: number;
   canEdit: boolean;
+  mobileOpen?: boolean;
   assets: Asset[];
   onChange: (page: DeckPage) => void;
   onDuplicate?: () => void;
   onDelete?: () => void;
+  onMobileClose?: () => void;
 };
 
 const templates: Array<{ value: PageTemplate; label: string }> = [
@@ -533,14 +535,32 @@ export function PropertyPanel({
   pageNumber,
   pageCount,
   canEdit,
+  mobileOpen = false,
   assets,
   onChange,
   onDuplicate,
   onDelete,
+  onMobileClose,
 }: PropertyPanelProps) {
+  const className = `editor-property-panel${mobileOpen ? " is-mobile-open" : ""}`;
+  const mobileCloseButton = onMobileClose ? (
+    <button
+      className="editor-mobile-properties-close"
+      type="button"
+      aria-label="Close slide properties"
+      onClick={onMobileClose}
+    >
+      <X aria-hidden="true" />
+    </button>
+  ) : null;
+
   if (!canEdit) {
     return (
-      <aside className="editor-property-panel viewer-property-panel" aria-label="Slide details">
+      <aside
+        id="slide-properties-panel"
+        className={`${className} viewer-property-panel`}
+        aria-label="Slide details"
+      >
         <header>
           <div>
             <span>Slide details</span>
@@ -548,7 +568,10 @@ export function PropertyPanel({
               {String(pageNumber).padStart(2, "0")} / {String(pageCount).padStart(2, "0")}
             </strong>
           </div>
-          <span className="viewer-badge">View only</span>
+          <div className="editor-property-header-actions">
+            <span className="viewer-badge">View only</span>
+            {mobileCloseButton}
+          </div>
         </header>
         <dl>
           <div>
@@ -565,7 +588,7 @@ export function PropertyPanel({
   }
 
   return (
-    <aside className="editor-property-panel" aria-label="Slide properties">
+    <aside id="slide-properties-panel" className={className} aria-label="Slide properties">
       <header>
         <div>
           <span>Properties</span>
@@ -589,6 +612,7 @@ export function PropertyPanel({
               <Trash2 aria-hidden="true" />
             </button>
           ) : null}
+          {mobileCloseButton}
         </div>
       </header>
       <div className="editor-property-scroll">
