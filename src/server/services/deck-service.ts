@@ -2,7 +2,14 @@ import { randomUUID } from "node:crypto";
 
 import type { DeckDocumentV1 } from "@/domain/deck-document";
 import { parseDeckDocument } from "@/domain/deck-document-migrations";
-import type { DeckMetadata, DeckRevision, DeckVisibility } from "@/domain/entities";
+import type {
+  DeckCollaborator,
+  DeckCollaboratorRole,
+  DeckMetadata,
+  DeckRevision,
+  DeckVisibility,
+} from "@/domain/entities";
+import type { DeckCollaboratorRepository } from "@/server/ports/deck-collaborators";
 import type {
   DeckListFilter,
   DeckMetadataPatch,
@@ -12,6 +19,7 @@ import type {
 import { EntityNotFoundError } from "@/server/ports/errors";
 
 import type { ActorContext } from "./actor-context";
+import type { DeckPermissionService } from "./deck-permission-service";
 
 export type DeckEntityKind = "deck" | "revision" | "page";
 export type DeckIdFactory = (kind: DeckEntityKind) => string;
@@ -65,16 +73,28 @@ function assertExpectedRevision(value: number): void {
 
 export class DeckService {
   private readonly decks: DeckRepository;
+  private readonly collaborators: DeckCollaboratorRepository;
+  private readonly permissions: DeckPermissionService;
   private readonly clock: Clock;
   private readonly createId: DeckIdFactory;
 
-  constructor(decks: DeckRepository, options: { clock?: Clock; idFactory?: DeckIdFactory } = {}) {
-    this.decks = decks;
+  constructor(
+    repositories: {
+      decks: DeckRepository;
+      collaborators: DeckCollaboratorRepository;
+    },
+    permissions: DeckPermissionService,
+    options: { clock?: Clock; idFactory?: DeckIdFactory } = {},
+  ) {
+    this.decks = repositories.decks;
+    this.collaborators = repositories.collaborators;
+    this.permissions = permissions;
     this.clock = options.clock ?? (() => new Date());
     this.createId = options.idFactory ?? defaultIdFactory;
   }
 
   async createDeck(input: CreateDeckInput): Promise<DeckWriteResult> {
+    this.permissions.requireCanCreate(input.actor);
     const now = this.clock().toISOString();
     const deckId = this.createId("deck");
     const document = parseDeckDocument(input.document);
@@ -108,8 +128,8 @@ export class DeckService {
     actor: ActorContext;
     filter?: DeckListFilter;
   }): Promise<DeckMetadata[]> {
-    void input.actor;
-    return this.decks.listDecks(input.filter);
+    const candidates = await this.decks.listDecks(input.filter);
+    return this.permissions.filterAccessibleDecks(input.actor, candidates);
   }
 
   async readDeck(input: {
@@ -117,11 +137,11 @@ export class DeckService {
     deckId: string;
     revision?: number;
   }): Promise<DeckReadResult> {
-    void input.actor;
     const deck = await this.decks.getDeckById(input.deckId);
     if (!deck) {
       throw new EntityNotFoundError("Deck", input.deckId);
     }
+    await this.permissions.requireCapability(input.actor, deck, "view");
     const revision = await this.decks.getDeckRevision(input.deckId, input.revision);
     if (!revision) {
       throw new EntityNotFoundError(
@@ -142,6 +162,14 @@ export class DeckService {
 
   private async writeRevision(input: AppendDeckRevisionInput): Promise<DeckWriteResult> {
     assertExpectedRevision(input.expectedRevision);
+    const deck = await this.getDeck(input.deckId);
+    const changesAccessBoundary =
+      input.metadata?.visibility !== undefined || input.metadata?.organizationId !== undefined;
+    await this.permissions.requireCapability(
+      input.actor,
+      deck,
+      changesAccessBoundary ? "manage" : "edit",
+    );
     const now = this.clock().toISOString();
     const document = parseDeckDocument(input.document);
     const revision: DeckRevision = {
@@ -206,12 +234,71 @@ export class DeckService {
     deckId: string;
     expectedRevision: number;
   }): Promise<DeckMetadata> {
-    void input.actor;
     assertExpectedRevision(input.expectedRevision);
+    const deck = await this.getDeck(input.deckId);
+    await this.permissions.requireCapability(input.actor, deck, "manage");
     return this.decks.softDeleteDeck({
       deckId: input.deckId,
       expectedRevision: input.expectedRevision,
       deletedAt: this.clock().toISOString(),
     });
+  }
+
+  async listCollaborators(input: {
+    actor: ActorContext;
+    deckId: string;
+  }): Promise<DeckCollaborator[]> {
+    const deck = await this.getDeck(input.deckId);
+    await this.permissions.requireCapability(input.actor, deck, "manage");
+    return this.collaborators.listDeckCollaborators(input.deckId);
+  }
+
+  async setCollaboratorRole(input: {
+    actor: ActorContext;
+    deckId: string;
+    userId: string;
+    role: DeckCollaboratorRole;
+  }): Promise<DeckCollaborator> {
+    const deck = await this.getDeck(input.deckId);
+    const current = await this.collaborators.getDeckCollaborator(input.deckId, input.userId);
+    await this.permissions.requireCanChangeCollaborator({
+      actor: input.actor,
+      deck,
+      currentRole: current?.role ?? null,
+      nextRole: input.role,
+    });
+
+    const now = this.clock().toISOString();
+    return this.collaborators.upsertDeckCollaborator({
+      deckId: input.deckId,
+      userId: input.userId,
+      role: input.role,
+      createdAt: current?.createdAt ?? now,
+      updatedAt: now,
+    });
+  }
+
+  async removeCollaborator(input: {
+    actor: ActorContext;
+    deckId: string;
+    userId: string;
+  }): Promise<boolean> {
+    const deck = await this.getDeck(input.deckId);
+    const current = await this.collaborators.getDeckCollaborator(input.deckId, input.userId);
+    await this.permissions.requireCanChangeCollaborator({
+      actor: input.actor,
+      deck,
+      currentRole: current?.role ?? null,
+      nextRole: null,
+    });
+    return this.collaborators.deleteDeckCollaborator(input.deckId, input.userId);
+  }
+
+  private async getDeck(deckId: string): Promise<DeckMetadata> {
+    const deck = await this.decks.getDeckById(deckId);
+    if (!deck) {
+      throw new EntityNotFoundError("Deck", deckId);
+    }
+    return deck;
   }
 }

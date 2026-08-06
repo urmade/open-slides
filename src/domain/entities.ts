@@ -12,6 +12,8 @@ export const UserSchema = z
     email: z.string().trim().email().max(320),
     name: z.string().trim().min(1).max(300),
     avatarUrl: z.string().url().max(2_000).nullable(),
+    passportIssuer: z.string().trim().min(1).max(2_000),
+    passportSubject: z.string().trim().min(1).max(2_000),
     createdAt: TimestampSchema,
     updatedAt: TimestampSchema,
   })
@@ -42,6 +44,7 @@ export const OrganizationMembershipSchema = z
   .strict();
 
 export const DeckVisibilitySchema = z.enum(["private", "organization"]);
+export const DeckCollaboratorRoleSchema = z.enum(["viewer", "editor", "owner"]);
 
 export const DeckMetadataSchema = z
   .object({
@@ -77,6 +80,16 @@ export const DeckRevisionSchema = z
     createdBy: EntityIdSchema,
     createdAt: TimestampSchema,
     message: z.string().trim().min(1).max(500).nullable(),
+  })
+  .strict();
+
+export const DeckCollaboratorSchema = z
+  .object({
+    deckId: EntityIdSchema,
+    userId: EntityIdSchema,
+    role: DeckCollaboratorRoleSchema,
+    createdAt: TimestampSchema,
+    updatedAt: TimestampSchema,
   })
   .strict();
 
@@ -152,8 +165,10 @@ export type User = z.infer<typeof UserSchema>;
 export type Organization = z.infer<typeof OrganizationSchema>;
 export type OrganizationMembership = z.infer<typeof OrganizationMembershipSchema>;
 export type DeckVisibility = z.infer<typeof DeckVisibilitySchema>;
+export type DeckCollaboratorRole = z.infer<typeof DeckCollaboratorRoleSchema>;
 export type DeckMetadata = z.infer<typeof DeckMetadataSchema>;
 export type DeckRevision = z.infer<typeof DeckRevisionSchema>;
+export type DeckCollaborator = z.infer<typeof DeckCollaboratorSchema>;
 export type Theme = z.infer<typeof ThemeSchema>;
 export type Asset = z.infer<typeof AssetSchema>;
 export type GenerationJob = z.infer<typeof GenerationJobSchema>;

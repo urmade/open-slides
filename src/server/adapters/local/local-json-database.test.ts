@@ -10,7 +10,14 @@ import {
   UnsupportedDeckDocumentVersionError,
 } from "@/domain/deck-document-migrations";
 import type { AnalyticsEvent, Asset, ExportRecord, GenerationJob } from "@/domain/entities";
-import { EntityNotFoundError, RevisionConflictError } from "@/server/ports/errors";
+import {
+  DuplicateEntityError,
+  EntityNotFoundError,
+  LastOwnerError,
+  PermissionDeniedError,
+  RevisionConflictError,
+} from "@/server/ports/errors";
+import { DeckPermissionService } from "@/server/services/deck-permission-service";
 import { type DeckEntityKind, DeckService } from "@/server/services/deck-service";
 
 import { LocalJsonDatabaseAdapter } from "./local-json-database";
@@ -125,7 +132,11 @@ function createDocument(title = "A structured deck"): DeckDocumentV1 {
 async function createHarness() {
   const dataDir = await createTestDirectory();
   const adapter = new LocalJsonDatabaseAdapter({ dataDir, seed: false });
-  const service = new DeckService(adapter, {
+  const permissions = new DeckPermissionService({
+    collaborators: adapter,
+    organizations: adapter,
+  });
+  const service = new DeckService({ collaborators: adapter, decks: adapter }, permissions, {
     clock: createClock(),
     idFactory: createIdFactory(),
   });
@@ -157,6 +168,67 @@ describe("LocalJsonDatabaseAdapter deck contract", () => {
       currentRevision: 1,
       title: "The Analytical Engine",
     });
+    await expect(adapter.listDeckCollaborators("deck-sample")).resolves.toMatchObject([
+      { role: "owner", userId: "user-ada" },
+      { role: "editor", userId: "user-grace" },
+    ]);
+  });
+
+  it("lists only accessible decks and enforces collaborator capabilities", async () => {
+    const dataDir = await createTestDirectory();
+    const adapter = new LocalJsonDatabaseAdapter({ dataDir });
+    const permissions = new DeckPermissionService({
+      collaborators: adapter,
+      organizations: adapter,
+    });
+    const service = new DeckService({ collaborators: adapter, decks: adapter }, permissions, {
+      clock: createClock(),
+      idFactory: createIdFactory(),
+    });
+    const ada = { userId: "user-ada" };
+    const grace = { userId: "user-grace" };
+    const unknown = { userId: "user-unknown" };
+
+    await expect(service.listDecks({ actor: unknown })).resolves.toEqual([]);
+    await expect(service.listDecks({ actor: grace })).resolves.toMatchObject([
+      { id: "deck-sample" },
+    ]);
+
+    const privateDeck = await service.createDeck({
+      actor: ada,
+      title: "Private collaboration",
+      visibility: "private",
+      document: createDocument(),
+    });
+    await expect(
+      service.readDeck({ actor: grace, deckId: privateDeck.deck.id }),
+    ).rejects.toBeInstanceOf(PermissionDeniedError);
+
+    await service.setCollaboratorRole({
+      actor: ada,
+      deckId: privateDeck.deck.id,
+      userId: grace.userId,
+      role: "viewer",
+    });
+    await expect(service.readDeck({ actor: grace, deckId: privateDeck.deck.id })).resolves.toEqual(
+      privateDeck,
+    );
+    await expect(
+      service.appendRevision({
+        actor: grace,
+        deckId: privateDeck.deck.id,
+        expectedRevision: 1,
+        document: createDocument("Viewer edit"),
+      }),
+    ).rejects.toBeInstanceOf(PermissionDeniedError);
+
+    await expect(
+      service.removeCollaborator({
+        actor: ada,
+        deckId: "deck-sample",
+        userId: ada.userId,
+      }),
+    ).rejects.toBeInstanceOf(LastOwnerError);
   });
 
   it("creates, lists, reads, updates, and appends immutable revisions", async () => {
@@ -244,7 +316,14 @@ describe("LocalJsonDatabaseAdapter deck contract", () => {
     });
 
     const restartedAdapter = new LocalJsonDatabaseAdapter({ dataDir, seed: false });
-    const restartedService = new DeckService(restartedAdapter);
+    const restartedPermissions = new DeckPermissionService({
+      collaborators: restartedAdapter,
+      organizations: restartedAdapter,
+    });
+    const restartedService = new DeckService(
+      { collaborators: restartedAdapter, decks: restartedAdapter },
+      restartedPermissions,
+    );
     const persisted = await restartedService.readDeck({
       actor,
       deckId: created.deck.id,
@@ -397,16 +476,85 @@ describe("migration and parser utilities", () => {
       revisions: deckRevisions,
     });
 
-    expect(migrated.databaseVersion).toBe(1);
+    expect(migrated.databaseVersion).toBe(2);
     expect(migrated.organizationMemberships).toHaveLength(2);
     expect(migrated.deckRevisions).toHaveLength(1);
+    expect(migrated.deckCollaborators).toEqual(seeded.deckCollaborators);
     expect(() => migrateDeckDocument({ schemaVersion: 2, pages: [] })).toThrow(
       UnsupportedDeckDocumentVersionError,
     );
   });
+
+  it("migrates version-one users and initializes collaborator storage", () => {
+    const seeded = createSeedDatabase();
+    const legacyUsers = seeded.users.map(
+      ({ passportIssuer: _issuer, passportSubject: _subject, ...user }) => user,
+    );
+    const {
+      deckCollaborators: _collaborators,
+      databaseVersion: _version,
+      ...legacyDatabase
+    } = seeded;
+
+    const migrated = parseLocalDatabase({
+      ...legacyDatabase,
+      databaseVersion: 1,
+      users: legacyUsers,
+    });
+
+    expect(migrated.databaseVersion).toBe(2);
+    expect(migrated.deckCollaborators).toEqual([]);
+    expect(migrated.users).toMatchObject([
+      {
+        id: "user-ada",
+        passportIssuer: "https://grok-slides.local/migrated",
+        passportSubject: "user-ada",
+      },
+      {
+        id: "user-grace",
+        passportIssuer: "https://grok-slides.local/migrated",
+        passportSubject: "user-grace",
+      },
+    ]);
+  });
 });
 
 describe("LocalJsonDatabaseAdapter secondary repository contracts", () => {
+  it("enforces unique Passport identities and persists collaborator repository changes", async () => {
+    const dataDir = await createTestDirectory();
+    const adapter = new LocalJsonDatabaseAdapter({ dataDir });
+    const ada = await adapter.getUserById("user-ada");
+    if (!ada) {
+      throw new Error("Expected seeded Ada user");
+    }
+
+    await expect(
+      adapter.createUser({
+        ...ada,
+        id: "user-duplicate-identity",
+        email: "duplicate@example.test",
+      }),
+    ).rejects.toBeInstanceOf(DuplicateEntityError);
+
+    const grace = await adapter.getDeckCollaborator("deck-sample", "user-grace");
+    if (!grace) {
+      throw new Error("Expected seeded Grace collaborator");
+    }
+    await adapter.upsertDeckCollaborator({
+      ...grace,
+      role: "viewer",
+      updatedAt: "2026-03-01T00:00:00.000Z",
+    });
+    await expect(adapter.countDeckCollaboratorsByRole("deck-sample", "viewer")).resolves.toBe(1);
+
+    const restarted = new LocalJsonDatabaseAdapter({ dataDir });
+    await expect(restarted.getDeckCollaborator("deck-sample", "user-grace")).resolves.toMatchObject(
+      { role: "viewer" },
+    );
+    await expect(restarted.deleteDeckCollaborator("deck-sample", "user-grace")).resolves.toBe(true);
+    await expect(restarted.getDeckCollaborator("deck-sample", "user-grace")).resolves.toBeNull();
+  });
+
   it("persists assets, jobs, exports, and analytics events", async () => {
     const dataDir = await createTestDirectory();
     const adapter = new LocalJsonDatabaseAdapter({ dataDir, seed: false });

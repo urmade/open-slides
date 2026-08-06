@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   AnalyticsEventSchema,
   AssetSchema,
+  DeckCollaboratorSchema,
   DeckMetadataSchema,
   DeckRevisionSchema,
   ExportRecordSchema,
@@ -13,9 +14,9 @@ import {
   UserSchema,
 } from "@/domain/entities";
 
-export const LOCAL_DATABASE_VERSION = 1 as const;
+export const LOCAL_DATABASE_VERSION = 2 as const;
 
-export const LocalDatabaseV1Schema = z
+export const LocalDatabaseSchema = z
   .object({
     databaseVersion: z.literal(LOCAL_DATABASE_VERSION),
     users: z.array(UserSchema),
@@ -23,6 +24,7 @@ export const LocalDatabaseV1Schema = z
     organizationMemberships: z.array(OrganizationMembershipSchema),
     decks: z.array(DeckMetadataSchema),
     deckRevisions: z.array(DeckRevisionSchema),
+    deckCollaborators: z.array(DeckCollaboratorSchema),
     themes: z.array(ThemeSchema),
     assets: z.array(AssetSchema),
     generationJobs: z.array(GenerationJobSchema),
@@ -31,7 +33,21 @@ export const LocalDatabaseV1Schema = z
   })
   .strict()
   .superRefine((database, context) => {
+    const passportIdentities = new Set<string>();
+    for (const [index, user] of database.users.entries()) {
+      const key = JSON.stringify([user.passportIssuer, user.passportSubject]);
+      if (passportIdentities.has(key)) {
+        context.addIssue({
+          code: "custom",
+          message: "Passport issuer and subject pairs must be unique",
+          path: ["users", index, "passportSubject"],
+        });
+      }
+      passportIdentities.add(key);
+    }
+
     const deckIds = new Set(database.decks.map((deck) => deck.id));
+    const userIds = new Set(database.users.map((user) => user.id));
     for (const [index, revision] of database.deckRevisions.entries()) {
       if (!deckIds.has(revision.deckId)) {
         context.addIssue({
@@ -54,6 +70,34 @@ export const LocalDatabaseV1Schema = z
         });
       }
     }
+
+    const collaboratorPairs = new Set<string>();
+    for (const [index, collaborator] of database.deckCollaborators.entries()) {
+      const key = JSON.stringify([collaborator.deckId, collaborator.userId]);
+      if (collaboratorPairs.has(key)) {
+        context.addIssue({
+          code: "custom",
+          message: "A user can have only one collaborator role per deck",
+          path: ["deckCollaborators", index, "userId"],
+        });
+      }
+      collaboratorPairs.add(key);
+
+      if (!deckIds.has(collaborator.deckId)) {
+        context.addIssue({
+          code: "custom",
+          message: `Collaborator references missing deck: ${collaborator.deckId}`,
+          path: ["deckCollaborators", index, "deckId"],
+        });
+      }
+      if (!userIds.has(collaborator.userId)) {
+        context.addIssue({
+          code: "custom",
+          message: `Collaborator references missing user: ${collaborator.userId}`,
+          path: ["deckCollaborators", index, "userId"],
+        });
+      }
+    }
   });
 
-export type LocalDatabaseV1 = z.infer<typeof LocalDatabaseV1Schema>;
+export type LocalDatabase = z.infer<typeof LocalDatabaseSchema>;

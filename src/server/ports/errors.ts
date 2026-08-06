@@ -37,3 +37,25 @@ export class RevisionConflictError extends Error {
     this.actualRevision = actualRevision;
   }
 }
+
+export class PermissionDeniedError extends Error {
+  readonly capability: string;
+  readonly resourceId: string;
+
+  constructor(capability: string, resourceId: string) {
+    super(`Permission denied for ${capability} on ${resourceId}`);
+    this.name = "PermissionDeniedError";
+    this.capability = capability;
+    this.resourceId = resourceId;
+  }
+}
+
+export class LastOwnerError extends Error {
+  readonly deckId: string;
+
+  constructor(deckId: string) {
+    super(`Deck ${deckId} must retain at least one collaborator owner`);
+    this.name = "LastOwnerError";
+    this.deckId = deckId;
+  }
+}

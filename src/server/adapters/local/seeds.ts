@@ -1,15 +1,17 @@
-import { type LocalDatabaseV1, LocalDatabaseV1Schema } from "./schema";
+import { type LocalDatabase, LocalDatabaseSchema } from "./schema";
 
 const SEEDED_AT = "2026-01-01T00:00:00.000Z";
 
 const seedDatabase = {
-  databaseVersion: 1,
+  databaseVersion: 2,
   users: [
     {
       id: "user-ada",
       email: "ada@example.test",
       name: "Ada Lovelace",
       avatarUrl: null,
+      passportIssuer: "https://grok-slides.local/seed",
+      passportSubject: "user-ada",
       createdAt: SEEDED_AT,
       updatedAt: SEEDED_AT,
     },
@@ -18,6 +20,8 @@ const seedDatabase = {
       email: "grace@example.test",
       name: "Grace Hopper",
       avatarUrl: null,
+      passportIssuer: "https://grok-slides.local/seed",
+      passportSubject: "user-grace",
       createdAt: SEEDED_AT,
       updatedAt: SEEDED_AT,
     },
@@ -102,6 +106,22 @@ const seedDatabase = {
       message: "Initial sample",
     },
   ],
+  deckCollaborators: [
+    {
+      deckId: "deck-sample",
+      userId: "user-ada",
+      role: "owner",
+      createdAt: SEEDED_AT,
+      updatedAt: SEEDED_AT,
+    },
+    {
+      deckId: "deck-sample",
+      userId: "user-grace",
+      role: "editor",
+      createdAt: SEEDED_AT,
+      updatedAt: SEEDED_AT,
+    },
+  ],
   themes: [
     {
       id: "theme-editorial",
@@ -133,8 +153,8 @@ const seedDatabase = {
   generationJobs: [],
   exportRecords: [],
   analyticsEvents: [],
-} satisfies LocalDatabaseV1;
+} satisfies LocalDatabase;
 
-export function createSeedDatabase(): LocalDatabaseV1 {
-  return LocalDatabaseV1Schema.parse(seedDatabase);
+export function createSeedDatabase(): LocalDatabase {
+  return LocalDatabaseSchema.parse(seedDatabase);
 }

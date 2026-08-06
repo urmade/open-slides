@@ -1,6 +1,6 @@
 import { migrateDeckDocument } from "@/domain/deck-document-migrations";
 
-import { LOCAL_DATABASE_VERSION, type LocalDatabaseV1, LocalDatabaseV1Schema } from "./schema";
+import { LOCAL_DATABASE_VERSION, type LocalDatabase, LocalDatabaseSchema } from "./schema";
 
 export class UnsupportedLocalDatabaseVersionError extends Error {
   readonly version: unknown;
@@ -32,23 +32,44 @@ function migrateRevisions(value: unknown): unknown[] {
   });
 }
 
-export function migrateLocalDatabase(input: unknown): LocalDatabaseV1 {
+function migrateUsers(value: unknown): unknown[] {
+  return arrayValue(value).map((user) => {
+    if (!isRecord(user)) {
+      return user;
+    }
+
+    const id = typeof user.id === "string" ? user.id : "unknown";
+    return {
+      ...user,
+      passportIssuer: user.passportIssuer ?? "https://grok-slides.local/migrated",
+      passportSubject: user.passportSubject ?? id,
+    };
+  });
+}
+
+export function migrateLocalDatabase(input: unknown): LocalDatabase {
   if (!isRecord(input)) {
-    return LocalDatabaseV1Schema.parse(input);
+    return LocalDatabaseSchema.parse(input);
   }
 
   const version = input.databaseVersion;
-  if (version !== undefined && version !== 0 && version !== LOCAL_DATABASE_VERSION) {
+  if (
+    version !== undefined &&
+    version !== 0 &&
+    version !== 1 &&
+    version !== LOCAL_DATABASE_VERSION
+  ) {
     throw new UnsupportedLocalDatabaseVersionError(version);
   }
 
   const normalized = {
     databaseVersion: LOCAL_DATABASE_VERSION,
-    users: arrayValue(input.users),
+    users: migrateUsers(input.users),
     organizations: arrayValue(input.organizations),
     organizationMemberships: arrayValue(input.organizationMemberships ?? input.memberships),
     decks: arrayValue(input.decks),
     deckRevisions: migrateRevisions(input.deckRevisions ?? input.revisions),
+    deckCollaborators: arrayValue(input.deckCollaborators ?? input.collaborators),
     themes: arrayValue(input.themes),
     assets: arrayValue(input.assets),
     generationJobs: arrayValue(input.generationJobs),
@@ -56,9 +77,9 @@ export function migrateLocalDatabase(input: unknown): LocalDatabaseV1 {
     analyticsEvents: arrayValue(input.analyticsEvents),
   };
 
-  return LocalDatabaseV1Schema.parse(normalized);
+  return LocalDatabaseSchema.parse(normalized);
 }
 
-export function parseLocalDatabase(input: unknown): LocalDatabaseV1 {
+export function parseLocalDatabase(input: unknown): LocalDatabase {
   return migrateLocalDatabase(input);
 }

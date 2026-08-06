@@ -4,6 +4,8 @@ import path from "node:path";
 import type {
   AnalyticsEvent,
   Asset,
+  DeckCollaborator,
+  DeckCollaboratorRole,
   DeckMetadata,
   DeckRevision,
   ExportRecord,
@@ -16,13 +18,16 @@ import type {
 import {
   AnalyticsEventSchema,
   AssetSchema,
+  DeckCollaboratorSchema,
   DeckMetadataSchema,
   DeckRevisionSchema,
   ExportRecordSchema,
   GenerationJobSchema,
+  UserSchema,
 } from "@/domain/entities";
 import type { AnalyticsEventRepository } from "@/server/ports/analytics-events";
 import type { AssetRepository } from "@/server/ports/assets";
+import type { DeckCollaboratorRepository } from "@/server/ports/deck-collaborators";
 import type {
   DeckListFilter,
   DeckMetadataPatch,
@@ -41,7 +46,7 @@ import type { ThemeRepository } from "@/server/ports/themes";
 import type { UserRepository } from "@/server/ports/users";
 
 import { parseLocalDatabase } from "./migrations";
-import { LOCAL_DATABASE_VERSION, type LocalDatabaseV1, LocalDatabaseV1Schema } from "./schema";
+import { LOCAL_DATABASE_VERSION, type LocalDatabase, LocalDatabaseSchema } from "./schema";
 import { createSeedDatabase } from "./seeds";
 
 const writeQueues = new Map<string, Promise<void>>();
@@ -67,7 +72,7 @@ function isNodeError(error: unknown): error is NodeJS.ErrnoException {
   return error instanceof Error && "code" in error;
 }
 
-function emptyDatabase(): LocalDatabaseV1 {
+function emptyDatabase(): LocalDatabase {
   return {
     databaseVersion: LOCAL_DATABASE_VERSION,
     users: [],
@@ -75,6 +80,7 @@ function emptyDatabase(): LocalDatabaseV1 {
     organizationMemberships: [],
     decks: [],
     deckRevisions: [],
+    deckCollaborators: [],
     themes: [],
     assets: [],
     generationJobs: [],
@@ -97,6 +103,23 @@ function compareByCreatedAt(
   return left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id);
 }
 
+function assertPassportIdentityAvailable(
+  database: LocalDatabase,
+  issuer: string,
+  subject: string,
+  exceptUserId?: string,
+): void {
+  const existing = database.users.find(
+    (user) =>
+      user.passportIssuer === issuer &&
+      user.passportSubject === subject &&
+      user.id !== exceptUserId,
+  );
+  if (existing) {
+    throw new DuplicateEntityError("PassportIdentity", `${issuer}:${subject}`);
+  }
+}
+
 export type LocalJsonDatabaseOptions = {
   dataDir?: string;
   fileName?: string;
@@ -108,6 +131,7 @@ export class LocalJsonDatabaseAdapter
     UserRepository,
     OrganizationRepository,
     DeckRepository,
+    DeckCollaboratorRepository,
     ThemeRepository,
     AssetRepository,
     GenerationJobRepository,
@@ -142,13 +166,13 @@ export class LocalJsonDatabaseAdapter
     }
   }
 
-  private async readDatabaseFile(): Promise<LocalDatabaseV1> {
+  private async readDatabaseFile(): Promise<LocalDatabase> {
     const contents = await readFile(this.filePath, "utf8");
     return parseLocalDatabase(JSON.parse(contents) as unknown);
   }
 
-  private async atomicWrite(database: LocalDatabaseV1): Promise<void> {
-    const parsed = LocalDatabaseV1Schema.parse(database);
+  private async atomicWrite(database: LocalDatabase): Promise<void> {
+    const parsed = LocalDatabaseSchema.parse(database);
     temporaryFileCounter += 1;
     const temporaryPath = `${this.filePath}.${process.pid}.${temporaryFileCounter}.tmp`;
     const handle = await open(temporaryPath, "w", 0o600);
@@ -180,13 +204,13 @@ export class LocalJsonDatabaseAdapter
     }
   }
 
-  private async read<T>(reader: (database: LocalDatabaseV1) => T): Promise<T> {
+  private async read<T>(reader: (database: LocalDatabase) => T): Promise<T> {
     await this.ready;
     await (writeQueues.get(this.filePath) ?? Promise.resolve());
     return reader(await this.readDatabaseFile());
   }
 
-  private async mutate<T>(mutation: (database: LocalDatabaseV1) => T | Promise<T>): Promise<T> {
+  private async mutate<T>(mutation: (database: LocalDatabase) => T | Promise<T>): Promise<T> {
     await this.ready;
     return enqueueWrite(this.filePath, async () => {
       const database = await this.readDatabaseFile();
@@ -208,6 +232,18 @@ export class LocalJsonDatabaseAdapter
     );
   }
 
+  async getUserByPassportIdentity(issuer: string, subject: string): Promise<User | null> {
+    const normalizedIssuer = issuer.trim();
+    const normalizedSubject = subject.trim();
+    return this.read(
+      (database) =>
+        database.users.find(
+          (user) =>
+            user.passportIssuer === normalizedIssuer && user.passportSubject === normalizedSubject,
+        ) ?? null,
+    );
+  }
+
   async listUsersByOrganization(organizationId: string): Promise<User[]> {
     return this.read((database) => {
       const userIds = new Set(
@@ -218,6 +254,53 @@ export class LocalJsonDatabaseAdapter
       return database.users
         .filter((user) => userIds.has(user.id))
         .toSorted((left, right) => left.name.localeCompare(right.name));
+    });
+  }
+
+  async createUser(input: User): Promise<User> {
+    const user = UserSchema.parse(input);
+    return this.mutate((database) => {
+      if (database.users.some((candidate) => candidate.id === user.id)) {
+        throw new DuplicateEntityError("User", user.id);
+      }
+      assertPassportIdentityAvailable(database, user.passportIssuer, user.passportSubject);
+      database.users.push(user);
+      return user;
+    });
+  }
+
+  async syncUserFromPassport(input: {
+    id: string;
+    passportIssuer: string;
+    passportSubject: string;
+    email: string;
+    name: string;
+    avatarUrl: string | null;
+    updatedAt: string;
+  }): Promise<User> {
+    return this.mutate((database) => {
+      const index = database.users.findIndex((user) => user.id === input.id);
+      const user = database.users[index];
+      if (!user) {
+        throw new EntityNotFoundError("User", input.id);
+      }
+      assertPassportIdentityAvailable(
+        database,
+        input.passportIssuer,
+        input.passportSubject,
+        input.id,
+      );
+      const synced = UserSchema.parse({
+        ...user,
+        email: input.email,
+        name: input.name,
+        avatarUrl: input.avatarUrl,
+        passportIssuer: input.passportIssuer,
+        passportSubject: input.passportSubject,
+        updatedAt: input.updatedAt,
+      });
+      database.users[index] = synced;
+      return synced;
     });
   }
 
@@ -238,6 +321,19 @@ export class LocalJsonDatabaseAdapter
         .filter((organization) => organizationIds.has(organization.id))
         .toSorted((left, right) => left.name.localeCompare(right.name));
     });
+  }
+
+  async getOrganizationMembership(
+    organizationId: string,
+    userId: string,
+  ): Promise<OrganizationMembership | null> {
+    return this.read(
+      (database) =>
+        database.organizationMemberships.find(
+          (membership) =>
+            membership.organizationId === organizationId && membership.userId === userId,
+        ) ?? null,
+    );
   }
 
   async listOrganizationMemberships(organizationId: string): Promise<OrganizationMembership[]> {
@@ -316,6 +412,72 @@ export class LocalJsonDatabaseAdapter
         .filter((revision) => revision.deckId === deckId)
         .toSorted((left, right) => left.revision - right.revision),
     );
+  }
+
+  async getDeckCollaborator(deckId: string, userId: string): Promise<DeckCollaborator | null> {
+    return this.read(
+      (database) =>
+        database.deckCollaborators.find(
+          (collaborator) => collaborator.deckId === deckId && collaborator.userId === userId,
+        ) ?? null,
+    );
+  }
+
+  async listDeckCollaborators(deckId: string): Promise<DeckCollaborator[]> {
+    return this.read((database) =>
+      database.deckCollaborators
+        .filter((collaborator) => collaborator.deckId === deckId)
+        .toSorted(
+          (left, right) =>
+            left.createdAt.localeCompare(right.createdAt) ||
+            left.userId.localeCompare(right.userId),
+        ),
+    );
+  }
+
+  async countDeckCollaboratorsByRole(deckId: string, role: DeckCollaboratorRole): Promise<number> {
+    return this.read(
+      (database) =>
+        database.deckCollaborators.filter(
+          (collaborator) => collaborator.deckId === deckId && collaborator.role === role,
+        ).length,
+    );
+  }
+
+  async upsertDeckCollaborator(input: DeckCollaborator): Promise<DeckCollaborator> {
+    const collaborator = DeckCollaboratorSchema.parse(input);
+    return this.mutate((database) => {
+      if (!database.decks.some((deck) => deck.id === collaborator.deckId)) {
+        throw new EntityNotFoundError("Deck", collaborator.deckId);
+      }
+      if (!database.users.some((user) => user.id === collaborator.userId)) {
+        throw new EntityNotFoundError("User", collaborator.userId);
+      }
+
+      const index = database.deckCollaborators.findIndex(
+        (candidate) =>
+          candidate.deckId === collaborator.deckId && candidate.userId === collaborator.userId,
+      );
+      if (index >= 0) {
+        database.deckCollaborators[index] = collaborator;
+      } else {
+        database.deckCollaborators.push(collaborator);
+      }
+      return collaborator;
+    });
+  }
+
+  async deleteDeckCollaborator(deckId: string, userId: string): Promise<boolean> {
+    return this.mutate((database) => {
+      const index = database.deckCollaborators.findIndex(
+        (collaborator) => collaborator.deckId === deckId && collaborator.userId === userId,
+      );
+      if (index < 0) {
+        return false;
+      }
+      database.deckCollaborators.splice(index, 1);
+      return true;
+    });
   }
 
   async appendDeckRevision(input: {
