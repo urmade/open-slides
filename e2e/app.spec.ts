@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
 import { stat } from "node:fs/promises";
+import { expect, test } from "@playwright/test";
 
 test("redirects to the authenticated deck library", async ({ page }) => {
   await page.goto("/");
@@ -116,10 +116,15 @@ test("generates, edits, presents, and exports an editable deck", async ({ page }
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("Generation export check.pptx");
   const downloadPath = await download.path();
-  expect(downloadPath).not.toBeNull();
-  expect((await stat(downloadPath!)).size).toBeGreaterThan(5_000);
+  if (!downloadPath) {
+    throw new Error("Playwright did not expose a downloaded PPTX path");
+  }
+  expect((await stat(downloadPath)).size).toBeGreaterThan(5_000);
 
-  await page.goto(presentHref!);
+  if (!presentHref) {
+    throw new Error("Present link did not include a destination");
+  }
+  await page.goto(presentHref);
   await expect(page.getByRole("link", { name: "Exit presentation" })).toBeVisible();
   await expect(page.getByText("Generation export verified", { exact: true })).toBeVisible();
 });
