@@ -1,7 +1,14 @@
 import type { DeckPage } from "@/domain/deck-document";
-import type { EffectiveDeckRole } from "@/domain/deck-permissions";
+import type { DeckCapabilities, EffectiveDeckRole } from "@/domain/deck-permissions";
 import type { DesignSystemTokens } from "@/domain/design-system";
-import type { Asset, DeckMetadata, DeckRevision, Organization, Theme } from "@/domain/entities";
+import type {
+  Asset,
+  DeckCollaboratorRole,
+  DeckMetadata,
+  DeckRevision,
+  Organization,
+  Theme,
+} from "@/domain/entities";
 import type { RenderAsset } from "@/features/deck-editor/rendering";
 
 export type AccessibleDeckRole = Exclude<EffectiveDeckRole, null>;
@@ -20,6 +27,26 @@ export type DeckDetail = {
 };
 
 export type WorkspaceOrganization = Pick<Organization, "id" | "name" | "slug">;
+
+export type SharingCollaborator = {
+  userId: string;
+  name: string;
+  email: string;
+  role: DeckCollaboratorRole;
+  isPrimaryOwner: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type DeckSharingState = {
+  deckId: string;
+  visibility: DeckMetadata["visibility"];
+  organizationId: string | null;
+  access: AccessibleDeckRole;
+  capabilities: DeckCapabilities;
+  organizations: WorkspaceOrganization[];
+  collaborators: SharingCollaborator[];
+};
 
 export type DeckPreview = {
   page: DeckPage;

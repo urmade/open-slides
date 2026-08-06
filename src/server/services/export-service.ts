@@ -6,6 +6,7 @@ import { EntityNotFoundError, PermissionDeniedError } from "@/server/ports/error
 import type { ExportRecordRepository } from "@/server/ports/export-records";
 
 import type { ActorContext } from "./actor-context";
+import type { AnalyticsRecorder } from "./analytics-service";
 import type { DeckPermissionService } from "./deck-permission-service";
 import type { Clock } from "./deck-service";
 
@@ -26,6 +27,7 @@ export class ExportService {
   private readonly permissions: DeckPermissionService;
   private readonly clock: Clock;
   private readonly createId: ExportIdFactory;
+  private readonly analytics?: AnalyticsRecorder;
 
   constructor(
     repositories: {
@@ -33,13 +35,14 @@ export class ExportService {
       exports: ExportRecordRepository;
     },
     permissions: DeckPermissionService,
-    options: { clock?: Clock; idFactory?: ExportIdFactory } = {},
+    options: { analytics?: AnalyticsRecorder; clock?: Clock; idFactory?: ExportIdFactory } = {},
   ) {
     this.decks = repositories.decks;
     this.exports = repositories.exports;
     this.permissions = permissions;
     this.clock = options.clock ?? (() => new Date());
     this.createId = options.idFactory ?? defaultIdFactory;
+    this.analytics = options.analytics;
   }
 
   async startExport(input: {
@@ -60,7 +63,18 @@ export class ExportService {
       createdAt: this.clock().toISOString(),
       completedAt: null,
     };
-    return this.exports.createExportRecord(record);
+    const created = await this.exports.createExportRecord(record);
+    await this.analytics?.record({
+      actor: input.actor,
+      organizationId: deck.organizationId ?? input.actor.organizationId ?? null,
+      name: "export.started",
+      properties: {
+        exportId: created.id,
+        deckId: created.deckId,
+        format: created.format,
+      },
+    });
+    return created;
   }
 
   async finishExport(input: {
@@ -84,11 +98,22 @@ export class ExportService {
 
     const deck = await this.requireDeck(input.deckId);
     await this.permissions.requireCapability(input.actor, deck, "export");
-    return this.exports.updateExportRecord(record.id, {
+    const updated = await this.exports.updateExportRecord(record.id, {
       status: input.outcome,
       error: input.outcome === "failed" ? normalizedError(input.error) : null,
       completedAt: this.clock().toISOString(),
     });
+    await this.analytics?.record({
+      actor: input.actor,
+      organizationId: deck.organizationId ?? input.actor.organizationId ?? null,
+      name: input.outcome === "completed" ? "export.completed" : "export.failed",
+      properties: {
+        exportId: updated.id,
+        deckId: updated.deckId,
+        format: updated.format,
+      },
+    });
+    return updated;
   }
 
   private async requireDeck(deckId: string): Promise<DeckMetadata> {

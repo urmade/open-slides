@@ -3,6 +3,7 @@ import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import type {
   AnalyticsEvent,
+  AnalyticsEventName,
   Asset,
   DeckCollaborator,
   DeckCollaboratorRole,
@@ -534,6 +535,29 @@ export class LocalJsonDatabaseAdapter
     });
   }
 
+  async updateDeckSharing(input: {
+    deckId: string;
+    visibility: DeckMetadata["visibility"];
+    organizationId: string | null;
+    updatedAt: string;
+  }): Promise<DeckMetadata> {
+    return this.mutate((database) => {
+      const deckIndex = database.decks.findIndex((deck) => deck.id === input.deckId);
+      const deck = database.decks[deckIndex];
+      if (!deck || deck.deletedAt !== null) {
+        throw new EntityNotFoundError("Deck", input.deckId);
+      }
+      const updated = DeckMetadataSchema.parse({
+        ...deck,
+        visibility: input.visibility,
+        organizationId: input.organizationId,
+        updatedAt: input.updatedAt,
+      });
+      database.decks[deckIndex] = updated;
+      return updated;
+    });
+  }
+
   async softDeleteDeck(input: {
     deckId: string;
     expectedRevision: number;
@@ -732,7 +756,7 @@ export class LocalJsonDatabaseAdapter
   }
 
   async listAnalyticsEvents(
-    options: { actorId?: string; organizationId?: string; name?: string } = {},
+    options: { actorId?: string; organizationId?: string; name?: AnalyticsEventName } = {},
   ): Promise<AnalyticsEvent[]> {
     return this.read((database) =>
       database.analyticsEvents

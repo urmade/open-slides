@@ -161,16 +161,179 @@ export const ExportRecordSchema = z
   })
   .strict();
 
-export const AnalyticsEventSchema = z
+export const AnalyticsEventNameSchema = z.enum([
+  "deck.created",
+  "deck.opened",
+  "deck.edited",
+  "deck.deleted",
+  "generation.started",
+  "generation.completed",
+  "generation.failed",
+  "export.started",
+  "export.completed",
+  "export.failed",
+  "theme.applied",
+  "sharing.changed",
+]);
+
+const AnalyticsEventBaseSchema = {
+  id: EntityIdSchema,
+  actorId: EntityIdSchema.nullable(),
+  organizationId: EntityIdSchema.nullable(),
+  occurredAt: TimestampSchema,
+};
+
+const DeckCreatedPropertiesSchema = z
   .object({
-    id: EntityIdSchema,
-    actorId: EntityIdSchema.nullable(),
-    organizationId: EntityIdSchema.nullable(),
-    name: z.string().trim().min(1).max(200),
-    properties: z.record(z.string(), z.json()),
-    occurredAt: TimestampSchema,
+    deckId: EntityIdSchema,
+    source: z.enum(["blank", "duplicate", "generated"]),
+    slideCount: z.number().int().nonnegative(),
   })
   .strict();
+const DeckOpenedPropertiesSchema = z
+  .object({
+    deckId: EntityIdSchema,
+    revision: z.number().int().positive(),
+  })
+  .strict();
+const DeckDeletedPropertiesSchema = z.object({ deckId: EntityIdSchema }).strict();
+const GenerationStartedPropertiesSchema = z
+  .object({
+    jobId: EntityIdSchema,
+    themeId: EntityIdSchema,
+    requestedSlideCount: z.number().int().positive(),
+  })
+  .strict();
+const GenerationCompletedPropertiesSchema = z
+  .object({
+    jobId: EntityIdSchema,
+    deckId: EntityIdSchema,
+    themeId: EntityIdSchema,
+    slideCount: z.number().int().nonnegative(),
+  })
+  .strict();
+const GenerationFailedPropertiesSchema = z
+  .object({
+    jobId: EntityIdSchema,
+    themeId: EntityIdSchema,
+  })
+  .strict();
+const ExportPropertiesSchema = z
+  .object({
+    exportId: EntityIdSchema,
+    deckId: EntityIdSchema,
+    format: ExportFormatSchema,
+  })
+  .strict();
+const ThemeAppliedPropertiesSchema = z
+  .object({
+    deckId: EntityIdSchema,
+    themeId: EntityIdSchema,
+    previousThemeId: EntityIdSchema.nullable(),
+  })
+  .strict();
+const SharingChangedPropertiesSchema = z
+  .object({
+    deckId: EntityIdSchema,
+    change: z.enum([
+      "visibility",
+      "collaborator.added",
+      "collaborator.role_changed",
+      "collaborator.removed",
+    ]),
+    userId: EntityIdSchema.nullable(),
+    role: DeckCollaboratorRoleSchema.nullable(),
+    visibility: DeckVisibilitySchema,
+    organizationId: EntityIdSchema.nullable(),
+  })
+  .strict();
+
+export const AnalyticsEventSchema = z.discriminatedUnion("name", [
+  z
+    .object({
+      ...AnalyticsEventBaseSchema,
+      name: z.literal("deck.created"),
+      properties: DeckCreatedPropertiesSchema,
+    })
+    .strict(),
+  z
+    .object({
+      ...AnalyticsEventBaseSchema,
+      name: z.literal("deck.opened"),
+      properties: DeckOpenedPropertiesSchema,
+    })
+    .strict(),
+  z
+    .object({
+      ...AnalyticsEventBaseSchema,
+      name: z.literal("deck.edited"),
+      properties: DeckOpenedPropertiesSchema,
+    })
+    .strict(),
+  z
+    .object({
+      ...AnalyticsEventBaseSchema,
+      name: z.literal("deck.deleted"),
+      properties: DeckDeletedPropertiesSchema,
+    })
+    .strict(),
+  z
+    .object({
+      ...AnalyticsEventBaseSchema,
+      name: z.literal("generation.started"),
+      properties: GenerationStartedPropertiesSchema,
+    })
+    .strict(),
+  z
+    .object({
+      ...AnalyticsEventBaseSchema,
+      name: z.literal("generation.completed"),
+      properties: GenerationCompletedPropertiesSchema,
+    })
+    .strict(),
+  z
+    .object({
+      ...AnalyticsEventBaseSchema,
+      name: z.literal("generation.failed"),
+      properties: GenerationFailedPropertiesSchema,
+    })
+    .strict(),
+  z
+    .object({
+      ...AnalyticsEventBaseSchema,
+      name: z.literal("export.started"),
+      properties: ExportPropertiesSchema,
+    })
+    .strict(),
+  z
+    .object({
+      ...AnalyticsEventBaseSchema,
+      name: z.literal("export.completed"),
+      properties: ExportPropertiesSchema,
+    })
+    .strict(),
+  z
+    .object({
+      ...AnalyticsEventBaseSchema,
+      name: z.literal("export.failed"),
+      properties: ExportPropertiesSchema,
+    })
+    .strict(),
+  z
+    .object({
+      ...AnalyticsEventBaseSchema,
+      name: z.literal("theme.applied"),
+      properties: ThemeAppliedPropertiesSchema,
+    })
+    .strict(),
+  z
+    .object({
+      ...AnalyticsEventBaseSchema,
+      name: z.literal("sharing.changed"),
+      properties: SharingChangedPropertiesSchema,
+    })
+    .strict(),
+]);
 
 export type User = z.infer<typeof UserSchema>;
 export type Organization = z.infer<typeof OrganizationSchema>;
@@ -187,6 +350,11 @@ export type ExportFormat = z.infer<typeof ExportFormatSchema>;
 export type ExportStatus = z.infer<typeof ExportStatusSchema>;
 export type ExportRecord = z.infer<typeof ExportRecordSchema>;
 export type AnalyticsEvent = z.infer<typeof AnalyticsEventSchema>;
+export type AnalyticsEventName = AnalyticsEvent["name"];
+export type AnalyticsEventProperties<Name extends AnalyticsEventName> = Extract<
+  AnalyticsEvent,
+  { name: Name }
+>["properties"];
 
 export type DeckWithDocument = {
   deck: DeckMetadata;

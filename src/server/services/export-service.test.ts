@@ -44,11 +44,13 @@ function createHarness() {
     }),
   } satisfies ExportRecordRepository;
   let now = Date.parse("2026-04-01T00:00:00.000Z");
+  const analytics = { record: vi.fn().mockResolvedValue({}) };
   const service = new ExportService(
     { decks, exports },
     { requireCapability } as unknown as DeckPermissionService,
     {
       idFactory: () => "export-test",
+      analytics,
       clock: () => {
         const date = new Date(now);
         now += 1_000;
@@ -56,15 +58,15 @@ function createHarness() {
       },
     },
   );
-  return { exports, requireCapability, service };
+  return { analytics, exports, requireCapability, service };
 }
 
 describe("ExportService", () => {
   it.each(["pptx", "pdf", "html"] as const)(
     "records server-owned start and completion telemetry for %s",
     async (format) => {
-      const { exports, requireCapability, service } = createHarness();
-      const actor = { userId: "user-owner" };
+      const { analytics, exports, requireCapability, service } = createHarness();
+      const actor = { userId: "user-owner", organizationId: "org-test" };
 
       const started = await service.startExport({ actor, deckId: deck.id, format });
       expect(started).toMatchObject({
@@ -88,6 +90,13 @@ describe("ExportService", () => {
       });
       expect(requireCapability).toHaveBeenCalledWith(actor, deck, "export");
       expect(exports.updateExportRecord).toHaveBeenCalledTimes(1);
+      expect(analytics.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "export.completed",
+          organizationId: "org-test",
+          properties: expect.objectContaining({ format }),
+        }),
+      );
     },
   );
 

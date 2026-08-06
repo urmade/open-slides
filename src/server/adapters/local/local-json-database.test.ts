@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DeckDocumentV1 } from "@/domain/deck-document";
 import {
@@ -136,11 +136,13 @@ async function createHarness() {
     collaborators: adapter,
     organizations: adapter,
   });
+  const analytics = { record: vi.fn().mockResolvedValue({}) };
   const service = new DeckService({ collaborators: adapter, decks: adapter }, permissions, {
+    analytics,
     clock: createClock(),
     idFactory: createIdFactory(),
   });
-  return { adapter, dataDir, service };
+  return { adapter, analytics, dataDir, service };
 }
 
 describe("LocalJsonDatabaseAdapter deck contract", () => {
@@ -255,13 +257,14 @@ describe("LocalJsonDatabaseAdapter deck contract", () => {
   });
 
   it("creates, lists, reads, updates, and appends immutable revisions", async () => {
-    const { adapter, service } = await createHarness();
+    const { adapter, analytics, service } = await createHarness();
     const document = createDocument();
     const created = await service.createDeck({
       actor,
       title: "  Original title  ",
       description: "  Description  ",
       visibility: "private",
+      themeId: "theme-test",
       document,
       message: "Initial revision",
     });
@@ -275,6 +278,18 @@ describe("LocalJsonDatabaseAdapter deck contract", () => {
     });
     await expect(service.listDecks({ actor })).resolves.toEqual([created.deck]);
     await expect(service.readDeck({ actor, deckId: created.deck.id })).resolves.toEqual(created);
+    expect(analytics.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: "org-test",
+        name: "deck.created",
+      }),
+    );
+    expect(analytics.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: "org-test",
+        name: "theme.applied",
+      }),
+    );
 
     const updatedDocument = createDocument("A revised deck");
     const updated = await service.updateDeck({
@@ -499,7 +514,7 @@ describe("migration and parser utilities", () => {
       revisions: deckRevisions,
     });
 
-    expect(migrated.databaseVersion).toBe(4);
+    expect(migrated.databaseVersion).toBe(5);
     expect(migrated.organizationMemberships).toHaveLength(2);
     expect(migrated.deckRevisions).toHaveLength(1);
     expect(migrated.deckCollaborators).toEqual(seeded.deckCollaborators);
@@ -525,7 +540,7 @@ describe("migration and parser utilities", () => {
       users: legacyUsers,
     });
 
-    expect(migrated.databaseVersion).toBe(4);
+    expect(migrated.databaseVersion).toBe(5);
     expect(migrated.deckCollaborators).toEqual([]);
     expect(migrated.users).toMatchObject([
       {
@@ -612,7 +627,7 @@ describe("migration and parser utilities", () => {
       ],
     });
 
-    expect(migrated.databaseVersion).toBe(4);
+    expect(migrated.databaseVersion).toBe(5);
     expect(migrated.themes).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: "theme-cursor-brand" })]),
     );
@@ -722,7 +737,7 @@ describe("LocalJsonDatabaseAdapter secondary repository contracts", () => {
       actorId: actor.userId,
       organizationId: actor.organizationId ?? null,
       name: "deck.created",
-      properties: { source: "test" },
+      properties: { deckId: "deck-test", source: "blank", slideCount: 2 },
       occurredAt: createdAt,
     };
 

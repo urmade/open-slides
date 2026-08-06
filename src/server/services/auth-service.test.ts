@@ -9,6 +9,7 @@ import {
   PassportIdentityAdapter,
   type PassportIdentityReader,
 } from "@/server/adapters/vercel/passport-identity-adapter";
+import type { OrganizationRepository } from "@/server/ports/organizations";
 
 import { AuthenticationRequiredError, AuthService, InvalidIdentityError } from "./auth-service";
 
@@ -120,8 +121,26 @@ describe("AuthService identity synchronization", () => {
       identityReader,
       production: false,
     });
+    const organizations = {
+      listOrganizationsForUser: vi.fn().mockResolvedValue([
+        {
+          id: "org-zeta",
+          name: "Zeta",
+          slug: "zeta",
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+        },
+        {
+          id: "org-alpha",
+          name: "Alpha",
+          slug: "alpha",
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+        },
+      ]),
+    } as unknown as OrganizationRepository;
     const auth = new AuthService(
-      { identities, users },
+      { identities, organizations, users },
       {
         clock: () => new Date("2026-04-01T00:00:00.000Z"),
         developmentUserId: "user-grace",
@@ -132,6 +151,7 @@ describe("AuthService identity synchronization", () => {
     const actor = await auth.requireIdentity();
     expect(actor).toMatchObject({
       userId: "user-grace",
+      organizationId: "org-alpha",
       user: {
         passportIssuer: rawIdentity.payload.iss,
         passportSubject: rawIdentity.subject,
@@ -155,7 +175,7 @@ describe("AuthService identity synchronization", () => {
     });
     let nextUser = 0;
     const auth = new AuthService(
-      { identities, users },
+      { identities, organizations: users, users },
       {
         clock: () => new Date("2026-04-01T00:00:00.000Z"),
         production: true,
@@ -193,7 +213,7 @@ describe("AuthService identity synchronization", () => {
       identityReader,
       production: false,
     });
-    const auth = new AuthService({ identities, users }, { production: true });
+    const auth = new AuthService({ identities, organizations: users, users }, { production: true });
 
     await expect(auth.requireIdentity()).rejects.toBeInstanceOf(AuthenticationRequiredError);
 

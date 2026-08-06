@@ -10,7 +10,7 @@ import type { DeckService } from "./deck-service";
 import { GenerationService } from "./generation-service";
 import type { LibraryService } from "./library-service";
 
-const actor = { userId: "user-test" };
+const actor = { userId: "user-test", organizationId: "org-test" };
 const timestamp = "2026-04-01T00:00:00.000Z";
 const document: DeckDocumentV1 = {
   schemaVersion: 1,
@@ -122,6 +122,9 @@ function harness(generator?: DeckGenerator) {
     requireTheme: vi.fn().mockResolvedValue(theme),
     requireAsset: vi.fn().mockResolvedValue({ id: "asset-cover" }),
   };
+  const analytics = {
+    record: vi.fn().mockResolvedValue({}),
+  };
   let tick = 0;
   const service = new GenerationService(
     {
@@ -129,13 +132,14 @@ function harness(generator?: DeckGenerator) {
       decks: { createDeck } as unknown as DeckService,
       jobs,
       library: library as unknown as LibraryService,
+      analytics,
     },
     {
       idFactory: () => "job-generated",
       clock: () => new Date(Date.parse(timestamp) + tick++ * 1_000),
     },
   );
-  return { createDeck, deckGenerator, jobs, library, service };
+  return { analytics, createDeck, deckGenerator, jobs, library, service };
 }
 
 const input = {
@@ -176,13 +180,20 @@ describe("GenerationService", () => {
   });
 
   it("replays identical idempotency keys without generating another deck", async () => {
-    const { createDeck, deckGenerator, service } = harness();
+    const { analytics, createDeck, deckGenerator, service } = harness();
     const first = await service.createJob(input);
     const replay = await service.createJob(input);
 
     expect(replay).toEqual({ job: first.job, created: false });
     expect(deckGenerator.generate).toHaveBeenCalledTimes(1);
     expect(createDeck).toHaveBeenCalledTimes(1);
+    expect(analytics.record).toHaveBeenCalledTimes(2);
+    expect(analytics.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "generation.completed",
+        organizationId: "org-test",
+      }),
+    );
   });
 
   it("rejects a reused key with a different request", async () => {

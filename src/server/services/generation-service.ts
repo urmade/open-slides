@@ -10,6 +10,7 @@ import {
 import type { GenerationJobRepository } from "@/server/ports/generation-jobs";
 
 import type { ActorContext } from "./actor-context";
+import type { AnalyticsRecorder } from "./analytics-service";
 import type { DeckService } from "./deck-service";
 import type { LibraryService } from "./library-service";
 
@@ -62,6 +63,7 @@ export class GenerationService {
       decks: DeckService;
       jobs: GenerationJobRepository;
       library: LibraryService;
+      analytics?: AnalyticsRecorder;
     },
     options: {
       clock?: GenerationClock;
@@ -160,6 +162,16 @@ export class GenerationService {
       updatedAt: startedAt,
       startedAt,
     });
+    await this.dependencies.analytics?.record({
+      actor: input.actor,
+      organizationId: queued.organizationId ?? input.actor.organizationId ?? null,
+      name: "generation.started",
+      properties: {
+        jobId: queued.id,
+        themeId: queued.themeId,
+        requestedSlideCount: queued.pageCount,
+      },
+    });
 
     try {
       const generated = await this.dependencies.deckGenerator.generate({
@@ -178,6 +190,7 @@ export class GenerationService {
         themeId: normalized.themeId,
         document: generated.document,
         message: `Generated with ${generated.generatorVersion} · ${generated.guidanceVersion}`,
+        source: "generated",
       });
       const completedAt = this.clock().toISOString();
       const job = await this.dependencies.jobs.updateGenerationJob(queued.id, {
@@ -188,6 +201,17 @@ export class GenerationService {
         error: null,
         completedAt,
       });
+      await this.dependencies.analytics?.record({
+        actor: input.actor,
+        organizationId: job.organizationId ?? input.actor.organizationId ?? null,
+        name: "generation.completed",
+        properties: {
+          jobId: job.id,
+          deckId: result.deck.id,
+          themeId: job.themeId,
+          slideCount: generated.document.pages.length,
+        },
+      });
       return { job, created: true };
     } catch (error) {
       const completedAt = this.clock().toISOString();
@@ -196,6 +220,15 @@ export class GenerationService {
         updatedAt: completedAt,
         error: errorMessage(error),
         completedAt,
+      });
+      await this.dependencies.analytics?.record({
+        actor: input.actor,
+        organizationId: job.organizationId ?? input.actor.organizationId ?? null,
+        name: "generation.failed",
+        properties: {
+          jobId: job.id,
+          themeId: job.themeId,
+        },
       });
       return { job, created: true };
     }

@@ -9,9 +9,10 @@ export type CurrentActorContext = ActorContext & {
   user: User;
 };
 
-export function actorContextForUser(user: User): CurrentActorContext {
+export function actorContextForUser(user: User, organizationId?: string): CurrentActorContext {
   return {
     userId: user.id,
+    ...(organizationId ? { organizationId } : {}),
     user,
   };
 }

@@ -7,21 +7,25 @@ import {
 } from "@/server/adapters/local/local-json-database";
 import { PassportIdentityAdapter } from "@/server/adapters/vercel/passport-identity-adapter";
 import type { IdentityProvider } from "@/server/ports/identity";
+import { AnalyticsService } from "@/server/services/analytics-service";
 import { AuthService } from "@/server/services/auth-service";
 import { DeckPermissionService } from "@/server/services/deck-permission-service";
 import { DeckService } from "@/server/services/deck-service";
 import { ExportService } from "@/server/services/export-service";
 import { GenerationService } from "@/server/services/generation-service";
 import { LibraryService } from "@/server/services/library-service";
+import { SharingService } from "@/server/services/sharing-service";
 
 export type ServerContainer = {
   storage: LocalJsonDatabaseAdapter;
   authService: AuthService;
+  analyticsService: AnalyticsService;
   deckPermissionService: DeckPermissionService;
   deckService: DeckService;
   exportService: ExportService;
   generationService: GenerationService;
   libraryService: LibraryService;
+  sharingService: SharingService;
 };
 
 export type ServerContainerOptions = {
@@ -46,6 +50,10 @@ export function createServerContainer(options: ServerContainerOptions = {}): Ser
     organizations: storage,
     themes: storage,
   });
+  const analyticsService = new AnalyticsService({
+    events: storage,
+    organizations: storage,
+  });
 
   const deckService = new DeckService(
     {
@@ -53,12 +61,15 @@ export function createServerContainer(options: ServerContainerOptions = {}): Ser
       decks: storage,
     },
     deckPermissionService,
+    { analytics: analyticsService },
   );
 
   return {
     storage,
+    analyticsService,
     authService: new AuthService({
       identities: identityProvider,
+      organizations: storage,
       users: storage,
     }),
     deckPermissionService,
@@ -69,14 +80,26 @@ export function createServerContainer(options: ServerContainerOptions = {}): Ser
         exports: storage,
       },
       deckPermissionService,
+      { analytics: analyticsService },
     ),
     generationService: new GenerationService({
       deckGenerator: new DeterministicDeckGenerator(),
       decks: deckService,
       jobs: storage,
       library: libraryService,
+      analytics: analyticsService,
     }),
     libraryService,
+    sharingService: new SharingService(
+      {
+        collaborators: storage,
+        decks: storage,
+        organizations: storage,
+        users: storage,
+      },
+      deckPermissionService,
+      analyticsService,
+    ),
   };
 }
 

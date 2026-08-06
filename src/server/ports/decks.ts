@@ -32,6 +32,12 @@ export interface DeckRepository {
     revision: DeckRevision;
     patch: DeckMetadataPatch;
   }): Promise<DeckWriteResult>;
+  updateDeckSharing(input: {
+    deckId: string;
+    visibility: DeckVisibility;
+    organizationId: string | null;
+    updatedAt: string;
+  }): Promise<DeckMetadata>;
   softDeleteDeck(input: {
     deckId: string;
     expectedRevision: number;

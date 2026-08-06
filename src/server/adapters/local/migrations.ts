@@ -1,4 +1,5 @@
 import { migrateDeckDocument } from "@/domain/deck-document-migrations";
+import { AnalyticsEventSchema } from "@/domain/entities";
 
 import { SEEDED_ASSETS, SEEDED_THEMES } from "./library-seeds";
 import { LOCAL_DATABASE_VERSION, type LocalDatabase, LocalDatabaseSchema } from "./schema";
@@ -142,6 +143,13 @@ function migrateGenerationJobs(value: unknown): unknown[] {
   });
 }
 
+function migrateAnalyticsEvents(value: unknown): unknown[] {
+  return arrayValue(value).flatMap((event) => {
+    const parsed = AnalyticsEventSchema.safeParse(event);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
+
 function mergeSeedRecords(records: unknown[], seeds: Array<{ id: string }>): unknown[] {
   const ids = new Set(
     records.flatMap((record) =>
@@ -163,6 +171,7 @@ export function migrateLocalDatabase(input: unknown): LocalDatabase {
     version !== 1 &&
     version !== 2 &&
     version !== 3 &&
+    version !== 4 &&
     version !== LOCAL_DATABASE_VERSION
   ) {
     throw new UnsupportedLocalDatabaseVersionError(version);
@@ -180,7 +189,7 @@ export function migrateLocalDatabase(input: unknown): LocalDatabase {
     assets: mergeSeedRecords(migrateAssets(input.assets), SEEDED_ASSETS),
     generationJobs: migrateGenerationJobs(input.generationJobs),
     exportRecords: migrateExportRecords(input.exportRecords),
-    analyticsEvents: arrayValue(input.analyticsEvents),
+    analyticsEvents: migrateAnalyticsEvents(input.analyticsEvents),
   };
 
   return LocalDatabaseSchema.parse(normalized);

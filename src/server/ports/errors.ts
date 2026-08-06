@@ -60,6 +60,16 @@ export class LastOwnerError extends Error {
   }
 }
 
+export class UserMustSignInError extends Error {
+  readonly email: string;
+
+  constructor(email: string) {
+    super(`User must sign in once before sharing: ${email}`);
+    this.name = "UserMustSignInError";
+    this.email = email;
+  }
+}
+
 export class IdempotencyConflictError extends Error {
   readonly idempotencyKey: string;
 

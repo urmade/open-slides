@@ -6,6 +6,7 @@ import type {
   IdentityProvider,
   IdentityRequestInput,
 } from "@/server/ports/identity";
+import type { OrganizationRepository } from "@/server/ports/organizations";
 import type { UserRepository } from "@/server/ports/users";
 
 import { actorContextForUser, type CurrentActorContext } from "./actor-context";
@@ -50,6 +51,7 @@ function normalizedEmail(email: string | undefined): string | null {
 
 export class AuthService {
   private readonly identities: IdentityProvider;
+  private readonly organizations: OrganizationRepository;
   private readonly users: UserRepository;
   private readonly production: boolean;
   private readonly developmentUserId: string;
@@ -59,11 +61,13 @@ export class AuthService {
   constructor(
     dependencies: {
       identities: IdentityProvider;
+      organizations: OrganizationRepository;
       users: UserRepository;
     },
     options: AuthServiceOptions = {},
   ) {
     this.identities = dependencies.identities;
+    this.organizations = dependencies.organizations;
     this.users = dependencies.users;
     this.production = options.production ?? isProductionEnvironment();
     this.developmentUserId =
@@ -78,7 +82,11 @@ export class AuthService {
       return null;
     }
     const user = await this.syncIdentity(identity);
-    return actorContextForUser(user);
+    const organizations = await this.organizations.listOrganizationsForUser(user.id);
+    const organization = organizations.toSorted(
+      (left, right) => left.slug.localeCompare(right.slug) || left.id.localeCompare(right.id),
+    )[0];
+    return actorContextForUser(user, organization?.id);
   }
 
   async requireIdentity(input?: IdentityRequestInput): Promise<CurrentActorContext> {

@@ -99,11 +99,20 @@ export class DeckPermissionService {
     currentRole: DeckCollaboratorRole | null;
     nextRole: DeckCollaboratorRole | null;
   }): Promise<void> {
-    const [actorCanManage, ownerCount] = await Promise.all([
+    const [actorCanManage, collaborators] = await Promise.all([
       this.can(input.actor, input.deck, "manage"),
-      this.collaborators.countDeckCollaboratorsByRole(input.deck.id, "owner"),
+      this.collaborators.listDeckCollaborators(input.deck.id),
     ]);
+    const ownerCount = new Set([
+      input.deck.ownerId,
+      ...collaborators
+        .filter((collaborator) => collaborator.role === "owner")
+        .map((collaborator) => collaborator.userId),
+    ]).size;
 
+    if (!actorCanManage) {
+      throw new PermissionDeniedError("manage", input.deck.id);
+    }
     if (
       !canChangeCollaborator({
         actorCanManage,

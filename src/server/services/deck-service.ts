@@ -19,6 +19,7 @@ import type {
 import { EntityNotFoundError } from "@/server/ports/errors";
 
 import type { ActorContext } from "./actor-context";
+import type { AnalyticsRecorder } from "./analytics-service";
 import type { DeckPermissionService } from "./deck-permission-service";
 
 export type DeckEntityKind = "deck" | "revision" | "page";
@@ -34,6 +35,7 @@ export type CreateDeckInput = {
   themeId?: string | null;
   document: unknown;
   message?: string | null;
+  source?: "blank" | "duplicate" | "generated";
 };
 
 export type AppendDeckRevisionInput = {
@@ -77,6 +79,7 @@ export class DeckService {
   private readonly permissions: DeckPermissionService;
   private readonly clock: Clock;
   private readonly createId: DeckIdFactory;
+  private readonly analytics?: AnalyticsRecorder;
 
   constructor(
     repositories: {
@@ -84,13 +87,14 @@ export class DeckService {
       collaborators: DeckCollaboratorRepository;
     },
     permissions: DeckPermissionService,
-    options: { clock?: Clock; idFactory?: DeckIdFactory } = {},
+    options: { analytics?: AnalyticsRecorder; clock?: Clock; idFactory?: DeckIdFactory } = {},
   ) {
     this.decks = repositories.decks;
     this.collaborators = repositories.collaborators;
     this.permissions = permissions;
     this.clock = options.clock ?? (() => new Date());
     this.createId = options.idFactory ?? defaultIdFactory;
+    this.analytics = options.analytics;
   }
 
   async createDeck(input: CreateDeckInput): Promise<DeckWriteResult> {
@@ -121,7 +125,30 @@ export class DeckService {
       message: nullableText(input.message),
     };
 
-    return this.decks.createDeck(deck, revision);
+    const result = await this.decks.createDeck(deck, revision);
+    await this.analytics?.record({
+      actor: input.actor,
+      organizationId: deck.organizationId ?? input.actor.organizationId ?? null,
+      name: "deck.created",
+      properties: {
+        deckId,
+        source: input.source ?? "blank",
+        slideCount: document.pages.length,
+      },
+    });
+    if (deck.themeId) {
+      await this.analytics?.record({
+        actor: input.actor,
+        organizationId: deck.organizationId ?? input.actor.organizationId ?? null,
+        name: "theme.applied",
+        properties: {
+          deckId,
+          themeId: deck.themeId,
+          previousThemeId: null,
+        },
+      });
+    }
+    return result;
   }
 
   async listDecks(input: {
@@ -192,12 +219,49 @@ export class DeckService {
       themeId: metadata?.themeId,
     };
 
-    return this.decks.appendDeckRevision({
+    const result = await this.decks.appendDeckRevision({
       deckId: input.deckId,
       expectedRevision: input.expectedRevision,
       revision,
       patch,
     });
+    await this.analytics?.record({
+      actor: input.actor,
+      organizationId: result.deck.organizationId ?? input.actor.organizationId ?? null,
+      name: "deck.edited",
+      properties: {
+        deckId: result.deck.id,
+        revision: result.deck.currentRevision,
+      },
+    });
+    if (metadata?.visibility !== undefined || metadata?.organizationId !== undefined) {
+      await this.analytics?.record({
+        actor: input.actor,
+        organizationId: result.deck.organizationId ?? input.actor.organizationId ?? null,
+        name: "sharing.changed",
+        properties: {
+          deckId: result.deck.id,
+          change: "visibility",
+          userId: null,
+          role: null,
+          visibility: result.deck.visibility,
+          organizationId: result.deck.organizationId,
+        },
+      });
+    }
+    if (metadata?.themeId && metadata.themeId !== deck.themeId) {
+      await this.analytics?.record({
+        actor: input.actor,
+        organizationId: result.deck.organizationId ?? input.actor.organizationId ?? null,
+        name: "theme.applied",
+        properties: {
+          deckId: result.deck.id,
+          themeId: metadata.themeId,
+          previousThemeId: deck.themeId,
+        },
+      });
+    }
+    return result;
   }
 
   async duplicateDeck(input: {
@@ -226,6 +290,7 @@ export class DeckService {
       themeId: source.deck.themeId,
       document,
       message: `Duplicated from ${source.deck.id}`,
+      source: "duplicate",
     });
   }
 
@@ -237,11 +302,18 @@ export class DeckService {
     assertExpectedRevision(input.expectedRevision);
     const deck = await this.getDeck(input.deckId);
     await this.permissions.requireCapability(input.actor, deck, "manage");
-    return this.decks.softDeleteDeck({
+    const deleted = await this.decks.softDeleteDeck({
       deckId: input.deckId,
       expectedRevision: input.expectedRevision,
       deletedAt: this.clock().toISOString(),
     });
+    await this.analytics?.record({
+      actor: input.actor,
+      organizationId: deleted.organizationId ?? input.actor.organizationId ?? null,
+      name: "deck.deleted",
+      properties: { deckId: deleted.id },
+    });
+    return deleted;
   }
 
   async listCollaborators(input: {

@@ -36,6 +36,7 @@ import type { DeckDetail } from "@/features/decks/types";
 import { ExportMenu } from "./export-menu";
 import { OverviewGrid } from "./overview-grid";
 import { PropertyPanel } from "./property-panel";
+import { SharingDialog } from "./sharing-dialog";
 import { SlideCanvas } from "./slide-canvas";
 import { StructuredSlide } from "./structured-slide";
 import { ThumbnailRail } from "./thumbnail-rail";
@@ -139,6 +140,7 @@ export function DeckEditorWorkspace({ initialDetail }: { initialDetail: DeckDeta
     ),
   );
   const [current, setCurrent] = useState(0);
+  const [access, setAccess] = useState(initialDetail.access);
   const [overviewOpen, setOverviewOpen] = useState(false);
   const [resources, setResources] = useState(() => ({
     themes: initialDetail.themes,
@@ -147,7 +149,7 @@ export function DeckEditorWorkspace({ initialDetail }: { initialDetail: DeckDeta
   const saveInFlightRef = useRef(false);
   const viewportRef = useRef<HTMLElement>(null);
   const wheelDeadlineRef = useRef(0);
-  const canEdit = initialDetail.access === "owner" || initialDetail.access === "editor";
+  const canEdit = access === "owner" || access === "editor";
   const pages = state.document.pages;
   const page = pages[current] ?? pages[0];
   const selectedTheme =
@@ -343,7 +345,7 @@ export function DeckEditorWorkspace({ initialDetail }: { initialDetail: DeckDeta
   };
 
   return (
-    <div className="deck-editor-root" data-access={initialDetail.access}>
+    <div className="deck-editor-root" data-access={access}>
       <header className="editor-toolbar">
         <div className="editor-toolbar-start">
           <Link href="/decks" aria-label="Back to decks">
@@ -351,7 +353,7 @@ export function DeckEditorWorkspace({ initialDetail }: { initialDetail: DeckDeta
           </Link>
           <div>
             <strong>{initialDetail.deck.title}</strong>
-            <span>{initialDetail.access === "viewer" ? "View only" : "Structured editor"}</span>
+            <span>{access === "viewer" ? "View only" : "Structured editor"}</span>
           </div>
         </div>
         <div className="editor-toolbar-center">
@@ -412,6 +414,12 @@ export function DeckEditorWorkspace({ initialDetail }: { initialDetail: DeckDeta
               </select>
             </label>
           ) : null}
+          <SharingDialog
+            deckId={initialDetail.deck.id}
+            access={access}
+            visibility={initialDetail.deck.visibility}
+            onAccessChange={setAccess}
+          />
           <ExportMenu
             deckId={initialDetail.deck.id}
             title={initialDetail.deck.title}

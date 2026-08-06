@@ -4,7 +4,7 @@ import { type LocalDatabase, LocalDatabaseSchema } from "./schema";
 const SEEDED_AT = "2026-01-01T00:00:00.000Z";
 
 const seedDatabase = {
-  databaseVersion: 4,
+  databaseVersion: 5,
   users: [
     {
       id: "user-ada",

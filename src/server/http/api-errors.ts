@@ -9,6 +9,7 @@ import {
   LastOwnerError,
   PermissionDeniedError,
   RevisionConflictError,
+  UserMustSignInError,
 } from "@/server/ports/errors";
 import { AuthenticationRequiredError, InvalidIdentityError } from "@/server/services/auth-service";
 
@@ -89,6 +90,13 @@ export function apiErrorResponse(error: unknown): Response {
   }
   if (error instanceof LastOwnerError) {
     return errorResponse(409, "last_owner", "A deck must retain at least one owner");
+  }
+  if (error instanceof UserMustSignInError) {
+    return errorResponse(
+      404,
+      "user_must_sign_in",
+      "This person must sign in once before you can share with them",
+    );
   }
 
   console.error(error);

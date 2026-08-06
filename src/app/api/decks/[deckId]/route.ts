@@ -26,7 +26,17 @@ export async function GET(request: Request, context: DeckRouteContext) {
     );
     const container = getServerContainer();
     const result = await container.deckService.readDeck({ actor, deckId, revision });
-    return Response.json({ data: await deckDetailData(container, actor, result) });
+    const data = await deckDetailData(container, actor, result);
+    await container.analyticsService.record({
+      actor,
+      organizationId: result.deck.organizationId ?? actor.organizationId ?? null,
+      name: "deck.opened",
+      properties: {
+        deckId: result.deck.id,
+        revision: result.revision.revision,
+      },
+    });
+    return Response.json({ data });
   } catch (error) {
     return apiErrorResponse(error);
   }

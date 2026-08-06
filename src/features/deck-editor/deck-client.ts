@@ -1,9 +1,12 @@
 import type { DeckDocumentV1 } from "@/domain/deck-document";
+import type { DeckCollaboratorRole, DeckVisibility } from "@/domain/entities";
 import type {
   ApiDataPayload,
   ApiErrorPayload,
   DeckDetail,
+  DeckSharingState,
   DeckSummary,
+  SharingCollaborator,
 } from "@/features/decks/types";
 
 export class DeckClientError extends Error {
@@ -73,4 +76,64 @@ export async function saveDeckDocument(input: {
     }),
   });
   return readPayload<DeckSummary>(response);
+}
+
+export async function getDeckSharing(deckId: string): Promise<DeckSharingState> {
+  const response = await fetch(`/api/decks/${encodeURIComponent(deckId)}/sharing`, {
+    headers: { Accept: "application/json" },
+  });
+  return readPayload<DeckSharingState>(response);
+}
+
+export async function updateDeckVisibility(input: {
+  deckId: string;
+  visibility: DeckVisibility;
+  organizationId: string | null;
+}): Promise<DeckSharingState> {
+  const response = await fetch(`/api/decks/${encodeURIComponent(input.deckId)}/sharing`, {
+    method: "PATCH",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      visibility: input.visibility,
+      organizationId: input.organizationId,
+    }),
+  });
+  return readPayload<DeckSharingState>(response);
+}
+
+export async function setDeckCollaborator(input: {
+  deckId: string;
+  email: string;
+  role: DeckCollaboratorRole;
+}): Promise<SharingCollaborator> {
+  const response = await fetch(
+    `/api/decks/${encodeURIComponent(input.deckId)}/sharing/collaborators`,
+    {
+      method: "PUT",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ email: input.email, role: input.role }),
+    },
+  );
+  return readPayload<SharingCollaborator>(response);
+}
+
+export async function removeDeckCollaborator(input: {
+  deckId: string;
+  userId: string;
+}): Promise<boolean> {
+  const response = await fetch(
+    `/api/decks/${encodeURIComponent(input.deckId)}/sharing/collaborators/${encodeURIComponent(input.userId)}`,
+    {
+      method: "DELETE",
+      headers: { Accept: "application/json" },
+    },
+  );
+  const result = await readPayload<{ removed: boolean }>(response);
+  return result.removed;
 }

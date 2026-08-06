@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   listAssets: vi.fn(),
   requireTheme: vi.fn(),
   requireAssets: vi.fn(),
+  recordAnalytics: vi.fn(),
 }));
 
 vi.mock("@/server/auth", () => ({
@@ -30,7 +31,7 @@ vi.mock("@/server/container", () => ({
 
 import { DELETE, GET, PATCH } from "./route";
 
-const actor = { userId: "user-test" };
+const actor = { userId: "user-test", organizationId: "org-test" };
 const context = { params: Promise.resolve({ deckId: "deck-test" }) };
 
 const deck: DeckMetadata = {
@@ -94,6 +95,9 @@ beforeEach(() => {
       requireTheme: mocks.requireTheme,
       requireAssets: mocks.requireAssets,
     },
+    analyticsService: {
+      record: mocks.recordAnalytics,
+    },
   } as unknown as ServerContainer);
 });
 
@@ -111,6 +115,12 @@ describe("/api/decks/[deckId]", () => {
         themes: [],
         assets: [],
       },
+    });
+    expect(mocks.recordAnalytics).toHaveBeenCalledWith({
+      actor,
+      organizationId: "org-test",
+      name: "deck.opened",
+      properties: { deckId: deck.id, revision: revision.revision },
     });
   });
 

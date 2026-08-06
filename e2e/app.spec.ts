@@ -62,3 +62,23 @@ test("reports application health", async ({ request }) => {
   expect(response.ok()).toBe(true);
   await expect(response.json()).resolves.toEqual({ status: "ok" });
 });
+
+test("shows managed sharing and organization insights", async ({ page }) => {
+  await page.goto("/decks/deck-sample");
+  await page.getByRole("button", { name: "Share" }).click();
+
+  const sharingDialog = page.getByRole("dialog", { name: "Share this presentation" });
+  await expect(sharingDialog).toBeVisible();
+  await expect(sharingDialog.getByText("Primary owner")).toBeVisible();
+  await expect(sharingDialog.getByText("Grace Hopper")).toBeVisible();
+  await expect(sharingDialog.getByText("Public")).toHaveCount(0);
+  await expect(sharingDialog.getByText(/link access/i)).toHaveCount(0);
+  await sharingDialog.getByRole("button", { name: "Done" }).click();
+
+  await page.goto("/insights");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Signals from how your team builds." }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Exports by format" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Theme popularity" })).toBeVisible();
+});
