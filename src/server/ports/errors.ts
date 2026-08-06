@@ -59,3 +59,13 @@ export class LastOwnerError extends Error {
     this.deckId = deckId;
   }
 }
+
+export class IdempotencyConflictError extends Error {
+  readonly idempotencyKey: string;
+
+  constructor(idempotencyKey: string) {
+    super(`Idempotency key was already used for a different request: ${idempotencyKey}`);
+    this.name = "IdempotencyConflictError";
+    this.idempotencyKey = idempotencyKey;
+  }
+}

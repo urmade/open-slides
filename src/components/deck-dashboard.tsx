@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, Copy, Plus, Search, ShieldCheck, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Copy, Plus, Search, ShieldCheck, Sparkles, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 
@@ -501,14 +501,20 @@ export function DeckDashboard({
           <h1>Presentations with a point of view.</h1>
           <p>Find the work in motion, then shape what comes next.</p>
         </div>
-        <button
-          className="primary-button create-deck-button"
-          type="button"
-          onClick={() => setDialog({ type: "create" })}
-        >
-          <Plus aria-hidden="true" size={18} />
-          Create blank
-        </button>
+        <div className="deck-primary-actions">
+          <Link className="primary-button create-deck-button" href="/decks/new">
+            <Sparkles aria-hidden="true" size={18} />
+            Generate deck
+          </Link>
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={() => setDialog({ type: "create" })}
+          >
+            <Plus aria-hidden="true" size={18} />
+            Create blank
+          </button>
+        </div>
       </header>
 
       <section className="deck-controls" aria-label="Deck list controls">
@@ -577,15 +583,21 @@ export function DeckDashboard({
           </span>
           <p className="folio-label">A blank folio</p>
           <h2>Your first deck starts with one clear idea.</h2>
-          <p>Create a blank presentation now. Editing and generation arrive in later phases.</p>
-          <button
-            className="primary-button"
-            type="button"
-            onClick={() => setDialog({ type: "create" })}
-          >
-            <Plus aria-hidden="true" size={18} />
-            Create blank deck
-          </button>
+          <p>Generate an editable first draft from a brief, or begin with one blank cover.</p>
+          <div className="empty-state-actions">
+            <Link className="primary-button" href="/decks/new">
+              <Sparkles aria-hidden="true" size={18} />
+              Generate deck
+            </Link>
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => setDialog({ type: "create" })}
+            >
+              <Plus aria-hidden="true" size={18} />
+              Create blank
+            </button>
+          </div>
         </section>
       ) : (
         <section className="empty-state compact-empty-state">

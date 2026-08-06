@@ -152,18 +152,41 @@ describe("LocalJsonDatabaseAdapter deck contract", () => {
       { id: "org-analytical-engine" },
     ]);
     await expect(adapter.listUsersByOrganization("org-analytical-engine")).resolves.toHaveLength(2);
-    await expect(adapter.listThemes()).resolves.toMatchObject([
-      {
-        id: "theme-editorial",
-        tokens: {
-          palette: {
-            bg: "#F7F5F0",
-            text: "#1A1814",
-            accent: "#6D4CFF",
+    const themes = await adapter.listThemes();
+    expect(themes).toHaveLength(5);
+    expect(themes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "theme-cursor-brand",
+          isDefault: true,
+          tokens: {
+            palette: {
+              bg: "#F7F7F4",
+              text: "#26251E",
+              accent: "#F54E00",
+            },
+            fonts: expect.any(Object),
+            radius: 4,
+            typeScale: expect.any(Object),
           },
-        },
-      },
-    ]);
+        }),
+        expect.objectContaining({ id: "theme-replit" }),
+        expect.objectContaining({ id: "theme-aurora" }),
+        expect.objectContaining({ id: "theme-bright-sans" }),
+      ]),
+    );
+    const assets = await adapter.listAssets({ organizationId: null });
+    expect(assets).toHaveLength(4);
+    expect(assets).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "asset-cursor-title-slide",
+          ownerId: null,
+          storageKey: "/assets/library/title_slide.svg",
+          attributionNotes: expect.stringContaining("Cursor brand artwork"),
+        }),
+      ]),
+    );
     await expect(adapter.getDeckById("deck-sample")).resolves.toMatchObject({
       currentRevision: 1,
       title: "The Analytical Engine",
@@ -476,7 +499,7 @@ describe("migration and parser utilities", () => {
       revisions: deckRevisions,
     });
 
-    expect(migrated.databaseVersion).toBe(3);
+    expect(migrated.databaseVersion).toBe(4);
     expect(migrated.organizationMemberships).toHaveLength(2);
     expect(migrated.deckRevisions).toHaveLength(1);
     expect(migrated.deckCollaborators).toEqual(seeded.deckCollaborators);
@@ -502,7 +525,7 @@ describe("migration and parser utilities", () => {
       users: legacyUsers,
     });
 
-    expect(migrated.databaseVersion).toBe(3);
+    expect(migrated.databaseVersion).toBe(4);
     expect(migrated.deckCollaborators).toEqual([]);
     expect(migrated.users).toMatchObject([
       {
@@ -551,6 +574,62 @@ describe("migration and parser utilities", () => {
         createdAt: "2026-01-01T00:00:00.000Z",
         completedAt: "2026-01-01T00:00:01.000Z",
       },
+    ]);
+  });
+
+  it("migrates version-three assets and jobs while merging the global seed library", () => {
+    const seeded = createSeedDatabase();
+    const migrated = parseLocalDatabase({
+      ...seeded,
+      databaseVersion: 3,
+      themes: seeded.themes.filter((theme) => theme.id === "theme-editorial"),
+      assets: [
+        {
+          id: "asset-legacy",
+          organizationId: null,
+          ownerId: "user-ada",
+          fileName: "legacy.svg",
+          mediaType: "image/svg+xml",
+          byteSize: 12,
+          storageKey: "/assets/legacy.svg",
+          altText: "Legacy",
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+      generationJobs: [
+        {
+          id: "job-legacy",
+          actorId: "user-ada",
+          organizationId: null,
+          deckId: null,
+          prompt: "A legacy generated deck",
+          status: "queued",
+          error: null,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+          completedAt: null,
+        },
+      ],
+    });
+
+    expect(migrated.databaseVersion).toBe(4);
+    expect(migrated.themes).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: "theme-cursor-brand" })]),
+    );
+    expect(migrated.assets).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "asset-legacy", attributionNotes: null }),
+        expect.objectContaining({ id: "asset-cursor-title-slide", ownerId: null }),
+      ]),
+    );
+    expect(migrated.generationJobs).toEqual([
+      expect.objectContaining({
+        id: "job-legacy",
+        title: "A legacy generated deck",
+        themeId: "theme-cursor-brand",
+        pageCount: 6,
+        idempotencyKey: "legacy-job-legacy",
+      }),
     ]);
   });
 });
@@ -604,18 +683,27 @@ describe("LocalJsonDatabaseAdapter secondary repository contracts", () => {
       byteSize: 42,
       storageKey: "assets/diagram.png",
       altText: "A diagram",
+      attributionNotes: null,
       createdAt,
     };
     const job: GenerationJob = {
       id: "job-test",
       actorId: actor.userId,
       organizationId: actor.organizationId ?? null,
+      title: "Concise deck",
       deckId: null,
+      resultRevision: null,
       prompt: "Create a concise deck",
+      themeId: "theme-cursor-brand",
+      coverAssetId: null,
+      pageCount: 6,
+      visibility: "private",
+      idempotencyKey: "test-key-123",
       status: "queued",
       error: null,
       createdAt,
       updatedAt: createdAt,
+      startedAt: null,
       completedAt: null,
     };
     const exportRecord: ExportRecord = {

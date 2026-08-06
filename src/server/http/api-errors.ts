@@ -5,6 +5,7 @@ import type { ApiErrorPayload } from "@/features/decks/types";
 import {
   DuplicateEntityError,
   EntityNotFoundError,
+  IdempotencyConflictError,
   LastOwnerError,
   PermissionDeniedError,
   RevisionConflictError,
@@ -78,6 +79,13 @@ export function apiErrorResponse(error: unknown): Response {
   }
   if (error instanceof DuplicateEntityError) {
     return errorResponse(409, "already_exists", `${error.entity} already exists`);
+  }
+  if (error instanceof IdempotencyConflictError) {
+    return errorResponse(
+      409,
+      "idempotency_conflict",
+      "The idempotency key was already used for a different generation request",
+    );
   }
   if (error instanceof LastOwnerError) {
     return errorResponse(409, "last_owner", "A deck must retain at least one owner");

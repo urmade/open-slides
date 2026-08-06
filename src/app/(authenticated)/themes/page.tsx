@@ -1,44 +1,35 @@
-import { Palette } from "lucide-react";
 import type { Metadata } from "next";
 
-import { SectionPlaceholder } from "@/components/section-placeholder";
+import { ThemeCatalog } from "@/components/theme-catalog";
+import { getServerContainer } from "@/server/container";
+import { getWorkspaceContext } from "@/server/workspace-context";
 
 export const metadata: Metadata = {
   title: "Themes",
 };
 
-export default function ThemesPage() {
+export default async function ThemesPage() {
+  const { actor } = await getWorkspaceContext();
+  const themes = await getServerContainer().libraryService.listThemes({ actor });
+
   return (
-    <SectionPlaceholder
-      folio="02 · Themes"
-      title="Design systems, ready when the story is."
-      description="Curate the type, color, and composition rules that future decks can share."
-      status="Library in development"
-    >
-      <div className="placeholder-copy">
-        <span className="placeholder-icon">
-          <Palette aria-hidden="true" />
-        </span>
-        <p className="folio-label">Editorial theme study</p>
-        <h2>A visual language should feel authored, not assembled.</h2>
-        <p className="placeholder-description">
-          Theme creation, defaults, and organization sharing will be completed in a later phase.
-        </p>
-      </div>
-      <div className="theme-study" aria-hidden="true">
-        <div className="theme-study-card theme-study-card-dark">
-          <span>Display</span>
-          <strong>Aa</strong>
+    <div className="workspace-page library-page">
+      <header className="page-heading library-page-heading">
+        <div>
+          <p className="folio-label accent-folio">02 · Themes</p>
+          <h1>Design systems, ready when the story is.</h1>
+          <p>Choose a reusable system for type, color, rhythm, and composition.</p>
         </div>
-        <div className="theme-study-card theme-study-card-paper">
-          <span>Canvas</span>
-          <strong>Warm</strong>
+        <div className="library-count">
+          <strong>{themes.length}</strong>
+          <span>{themes.length === 1 ? "theme" : "themes"}</span>
         </div>
-        <div className="theme-study-card theme-study-card-orange">
-          <span>Accent</span>
-          <strong>Signal</strong>
-        </div>
-      </div>
-    </SectionPlaceholder>
+      </header>
+      <ThemeCatalog themes={themes} />
+      <footer className="page-folio-footer">
+        <span>Structured theme tokens</span>
+        <span>02 / Themes</span>
+      </footer>
+    </div>
   );
 }

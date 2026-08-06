@@ -14,7 +14,7 @@ import {
   UserSchema,
 } from "@/domain/entities";
 
-export const LOCAL_DATABASE_VERSION = 3 as const;
+export const LOCAL_DATABASE_VERSION = 4 as const;
 
 export const LocalDatabaseSchema = z
   .object({
@@ -95,6 +95,27 @@ export const LocalDatabaseSchema = z
           code: "custom",
           message: `Collaborator references missing user: ${collaborator.userId}`,
           path: ["deckCollaborators", index, "userId"],
+        });
+      }
+    }
+
+    const generationKeys = new Set<string>();
+    for (const [index, job] of database.generationJobs.entries()) {
+      const key = JSON.stringify([job.actorId, job.idempotencyKey]);
+      if (generationKeys.has(key)) {
+        context.addIssue({
+          code: "custom",
+          message: "Generation idempotency keys must be unique per actor",
+          path: ["generationJobs", index, "idempotencyKey"],
+        });
+      }
+      generationKeys.add(key);
+
+      if (job.status === "succeeded" && (!job.deckId || !job.resultRevision)) {
+        context.addIssue({
+          code: "custom",
+          message: "Succeeded generation jobs require a deck and result revision",
+          path: ["generationJobs", index, "status"],
         });
       }
     }

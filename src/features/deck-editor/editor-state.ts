@@ -6,6 +6,7 @@ export type SaveStatus = "saved" | "dirty" | "saving" | "error" | "conflict";
 
 export type EditorState = {
   document: DeckDocumentV1;
+  themeId: string | null;
   revision: number;
   past: DeckDocumentV1[];
   future: DeckDocumentV1[];
@@ -17,22 +18,28 @@ export type EditorState = {
 
 export type EditorAction =
   | { type: "edit"; document: DeckDocumentV1 }
+  | { type: "set-theme"; themeId: string | null }
   | { type: "undo" }
   | { type: "redo" }
   | { type: "save-start" }
   | { type: "save-success"; sequence: number; revision: number }
   | { type: "save-error"; sequence: number; message: string }
   | { type: "save-conflict"; sequence: number; actualRevision: number }
-  | { type: "load-server"; document: DeckDocumentV1; revision: number }
+  | { type: "load-server"; document: DeckDocumentV1; revision: number; themeId: string | null }
   | { type: "keep-local"; revision: number };
 
 function boundedAppend(history: DeckDocumentV1[], document: DeckDocumentV1): DeckDocumentV1[] {
   return [...history, document].slice(-EDITOR_HISTORY_LIMIT);
 }
 
-export function createEditorState(document: DeckDocumentV1, revision: number): EditorState {
+export function createEditorState(
+  document: DeckDocumentV1,
+  revision: number,
+  themeId: string | null = null,
+): EditorState {
   return {
     document,
+    themeId,
     revision,
     past: [],
     future: [],
@@ -54,6 +61,18 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         document: action.document,
         past: boundedAppend(state.past, state.document),
         future: [],
+        sequence: state.sequence + 1,
+        saveStatus: "dirty",
+        saveError: null,
+        conflictRevision: null,
+      };
+    case "set-theme":
+      if (action.themeId === state.themeId) {
+        return state;
+      }
+      return {
+        ...state,
+        themeId: action.themeId,
         sequence: state.sequence + 1,
         saveStatus: "dirty",
         saveError: null,
@@ -115,7 +134,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       };
     case "load-server":
       return {
-        ...createEditorState(action.document, action.revision),
+        ...createEditorState(action.document, action.revision, action.themeId),
         sequence: state.sequence + 1,
       };
     case "keep-local":

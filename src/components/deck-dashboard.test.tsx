@@ -43,6 +43,9 @@ describe("DeckDashboard", () => {
     expect(html).toContain("Duplicate");
     expect(html).toContain("Rename");
     expect(html).toContain("Delete");
+    expect(html).toContain('href="/decks/new"');
+    expect(html).toContain("Generate deck");
+    expect(html).toContain("Create blank");
   });
 
   it("does not expose edit or delete actions to view-only users", () => {

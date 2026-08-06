@@ -40,6 +40,7 @@ const detail: DeckDetail = {
   },
   access: "viewer",
   theme: null,
+  themes: [],
   assets: [],
 };
 
@@ -60,5 +61,54 @@ describe("DeckEditorWorkspace viewer behavior", () => {
     expect(html).not.toContain("<textarea");
     expect(html).not.toContain("<select");
     expect(html).not.toContain("<input");
+  });
+
+  it("offers named theme and asset selectors to editors instead of raw identifier fields", () => {
+    const timestamp = "2026-01-01T00:00:00.000Z";
+    const theme = {
+      id: "theme-test",
+      organizationId: null,
+      name: "Named theme",
+      description: null,
+      tokens: {
+        palette: { bg: "#ffffff", text: "#111111", accent: "#ff5500" },
+        fonts: { display: "Georgia", body: "Arial" },
+        typeScale: { hero: 120, body: 32 },
+        radius: 8,
+      },
+      isDefault: true,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    const asset = {
+      id: "asset-test",
+      organizationId: null,
+      ownerId: null,
+      fileName: "Cover artwork.svg",
+      mediaType: "image/svg+xml",
+      byteSize: 100,
+      storageKey: "/assets/library/cover.svg",
+      altText: "Cover artwork",
+      attributionNotes: null,
+      createdAt: timestamp,
+    };
+    const html = renderToStaticMarkup(
+      <DeckEditorWorkspace
+        initialDetail={{
+          ...detail,
+          deck: { ...detail.deck, themeId: theme.id },
+          access: "editor",
+          theme,
+          themes: [theme],
+          assets: [asset],
+        }}
+      />,
+    );
+
+    expect(html).toContain('aria-label="Deck theme"');
+    expect(html).toContain("Named theme");
+    expect(html).toContain("Cover artwork.svg");
+    expect(html).not.toContain("Background asset ID");
+    expect(html).not.toContain(">Asset ID<");
   });
 });

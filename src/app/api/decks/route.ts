@@ -27,6 +27,13 @@ export async function POST(request: Request) {
     const body = CreateDeckRequestSchema.parse(await readJsonBody(request));
     const container = getServerContainer();
     await requireOrganizationMembership(container, actor, body.organizationId);
+    if (body.themeId) {
+      await container.libraryService.requireTheme(
+        actor,
+        body.themeId,
+        body.visibility === "organization" ? body.organizationId : undefined,
+      );
+    }
 
     const result = await container.deckService.createDeck({
       actor,

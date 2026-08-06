@@ -132,12 +132,16 @@ export function DeckEditor({ deckId }: DeckEditorProps) {
 export function DeckEditorWorkspace({ initialDetail }: { initialDetail: DeckDetail }) {
   const [state, dispatch] = useReducer(
     editorReducer,
-    createEditorState(initialDetail.revision.document, initialDetail.deck.currentRevision),
+    createEditorState(
+      initialDetail.revision.document,
+      initialDetail.deck.currentRevision,
+      initialDetail.deck.themeId,
+    ),
   );
   const [current, setCurrent] = useState(0);
   const [overviewOpen, setOverviewOpen] = useState(false);
   const [resources, setResources] = useState(() => ({
-    theme: initialDetail.theme,
+    themes: initialDetail.themes,
     assets: initialDetail.assets,
   }));
   const saveInFlightRef = useRef(false);
@@ -146,7 +150,10 @@ export function DeckEditorWorkspace({ initialDetail }: { initialDetail: DeckDeta
   const canEdit = initialDetail.access === "owner" || initialDetail.access === "editor";
   const pages = state.document.pages;
   const page = pages[current] ?? pages[0];
-  const tokens = resources.theme?.tokens ?? null;
+  const selectedTheme =
+    resources.themes.find((theme) => theme.id === state.themeId) ??
+    (initialDetail.theme?.id === state.themeId ? initialDetail.theme : null);
+  const tokens = selectedTheme?.tokens ?? null;
   const renderAssets = toRenderAssets(resources.assets);
 
   const goTo = useCallback(
@@ -178,6 +185,7 @@ export function DeckEditorWorkspace({ initialDetail }: { initialDetail: DeckDeta
           deckId: initialDetail.deck.id,
           expectedRevision: snapshot.revision,
           document: parsed.data,
+          themeId: snapshot.themeId,
         });
         dispatch({
           type: "save-success",
@@ -310,7 +318,7 @@ export function DeckEditorWorkspace({ initialDetail }: { initialDetail: DeckDeta
   const resolveConflict = async (keepLocal: boolean) => {
     try {
       const latest = await getDeckDetail(initialDetail.deck.id);
-      setResources({ theme: latest.theme, assets: latest.assets });
+      setResources({ themes: latest.themes, assets: latest.assets });
       if (keepLocal) {
         dispatch({ type: "keep-local", revision: latest.deck.currentRevision });
       } else {
@@ -318,6 +326,7 @@ export function DeckEditorWorkspace({ initialDetail }: { initialDetail: DeckDeta
           type: "load-server",
           document: latest.revision.document,
           revision: latest.deck.currentRevision,
+          themeId: latest.deck.themeId,
         });
         setCurrent((index) => Math.min(index, latest.revision.document.pages.length - 1));
       }
@@ -384,11 +393,30 @@ export function DeckEditorWorkspace({ initialDetail }: { initialDetail: DeckDeta
           </button>
         </div>
         <div className="editor-toolbar-actions">
+          {canEdit ? (
+            <label className="editor-theme-select">
+              <span>Theme</span>
+              <select
+                aria-label="Deck theme"
+                value={state.themeId ?? ""}
+                onChange={(event) =>
+                  dispatch({ type: "set-theme", themeId: event.target.value || null })
+                }
+              >
+                <option value="">Default</option>
+                {resources.themes.map((theme) => (
+                  <option key={theme.id} value={theme.id}>
+                    {theme.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <ExportMenu
             deckId={initialDetail.deck.id}
             title={initialDetail.deck.title}
             document={state.document}
-            theme={resources.theme}
+            theme={selectedTheme}
             assets={resources.assets}
             disabledReason={exportDisabledReason(state)}
           />
@@ -483,6 +511,7 @@ export function DeckEditorWorkspace({ initialDetail }: { initialDetail: DeckDeta
           pageNumber={current + 1}
           pageCount={pages.length}
           canEdit={canEdit}
+          assets={resources.assets}
           onChange={updatePage}
           onDuplicate={canEdit ? () => copyPage(current) : undefined}
           onDelete={canEdit ? () => removePage(current) : undefined}

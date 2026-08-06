@@ -1,9 +1,10 @@
+import { SEEDED_ASSETS, SEEDED_THEMES } from "./library-seeds";
 import { type LocalDatabase, LocalDatabaseSchema } from "./schema";
 
 const SEEDED_AT = "2026-01-01T00:00:00.000Z";
 
 const seedDatabase = {
-  databaseVersion: 3,
+  databaseVersion: 4,
   users: [
     {
       id: "user-ada",
@@ -144,12 +145,13 @@ const seedDatabase = {
         },
         radius: 12,
       },
-      isDefault: true,
+      isDefault: false,
       createdAt: SEEDED_AT,
       updatedAt: SEEDED_AT,
     },
+    ...SEEDED_THEMES,
   ],
-  assets: [],
+  assets: SEEDED_ASSETS,
   generationJobs: [],
   exportRecords: [],
   analyticsEvents: [],

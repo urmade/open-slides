@@ -146,8 +146,11 @@ export class LocalJsonDatabaseAdapter
   constructor(options: LocalJsonDatabaseOptions = {}) {
     const configuredDataDir =
       options.dataDir ?? process.env.GROK_SLIDES_DATA_DIR ?? path.join(process.cwd(), ".data");
-    this.dataDir = path.resolve(configuredDataDir);
-    this.filePath = path.join(this.dataDir, options.fileName ?? "database.json");
+    this.dataDir = path.resolve(/* turbopackIgnore: true */ configuredDataDir);
+    this.filePath = path.join(
+      /* turbopackIgnore: true */ this.dataDir,
+      options.fileName ?? "database.json",
+    );
     this.seed = options.seed ?? true;
     this.ready = enqueueWrite(this.filePath, () => this.initialize());
   }
@@ -560,13 +563,13 @@ export class LocalJsonDatabaseAdapter
     return this.read((database) => database.themes.find((theme) => theme.id === id) ?? null);
   }
 
-  async listThemes(options: { organizationId?: string } = {}): Promise<Theme[]> {
+  async listThemes(options: { organizationId?: string | null } = {}): Promise<Theme[]> {
     return this.read((database) =>
       database.themes
         .filter(
           (theme) =>
             options.organizationId === undefined ||
-            theme.organizationId === null ||
+            (options.organizationId !== null && theme.organizationId === null) ||
             theme.organizationId === options.organizationId,
         )
         .toSorted((left, right) => left.name.localeCompare(right.name)),
@@ -588,7 +591,9 @@ export class LocalJsonDatabaseAdapter
     return this.read((database) => database.assets.find((asset) => asset.id === id) ?? null);
   }
 
-  async listAssets(options: { ownerId?: string; organizationId?: string } = {}): Promise<Asset[]> {
+  async listAssets(
+    options: { ownerId?: string | null; organizationId?: string | null } = {},
+  ): Promise<Asset[]> {
     return this.read((database) =>
       database.assets
         .filter((asset) => options.ownerId === undefined || asset.ownerId === options.ownerId)
@@ -617,6 +622,17 @@ export class LocalJsonDatabaseAdapter
       if (database.generationJobs.some((candidate) => candidate.id === job.id)) {
         throw new DuplicateEntityError("GenerationJob", job.id);
       }
+      if (
+        database.generationJobs.some(
+          (candidate) =>
+            candidate.actorId === job.actorId && candidate.idempotencyKey === job.idempotencyKey,
+        )
+      ) {
+        throw new DuplicateEntityError(
+          "GenerationIdempotencyKey",
+          `${job.actorId}:${job.idempotencyKey}`,
+        );
+      }
       database.generationJobs.push(job);
       return job;
     });
@@ -624,6 +640,18 @@ export class LocalJsonDatabaseAdapter
 
   async getGenerationJobById(id: string): Promise<GenerationJob | null> {
     return this.read((database) => database.generationJobs.find((job) => job.id === id) ?? null);
+  }
+
+  async getGenerationJobByIdempotencyKey(
+    actorId: string,
+    idempotencyKey: string,
+  ): Promise<GenerationJob | null> {
+    return this.read(
+      (database) =>
+        database.generationJobs.find(
+          (job) => job.actorId === actorId && job.idempotencyKey === idempotencyKey,
+        ) ?? null,
+    );
   }
 
   async updateGenerationJob(id: string, patch: GenerationJobPatch): Promise<GenerationJob> {
@@ -638,7 +666,10 @@ export class LocalJsonDatabaseAdapter
         status: patch.status,
         updatedAt: patch.updatedAt,
         deckId: patch.deckId === undefined ? job.deckId : patch.deckId,
+        resultRevision:
+          patch.resultRevision === undefined ? job.resultRevision : patch.resultRevision,
         error: patch.error === undefined ? job.error : patch.error,
+        startedAt: patch.startedAt === undefined ? job.startedAt : patch.startedAt,
         completedAt: patch.completedAt === undefined ? job.completedAt : patch.completedAt,
       });
       database.generationJobs[index] = updatedJob;

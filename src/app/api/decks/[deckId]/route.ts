@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { referencedAssetIds } from "@/features/deck-editor/rendering";
 import { requireIdentity } from "@/server/auth";
 import { getServerContainer } from "@/server/container";
 import { apiErrorResponse, InvalidRequestError, readJsonBody } from "@/server/http/api-errors";
@@ -50,6 +51,18 @@ export async function PATCH(request: Request, context: DeckRouteContext) {
       (body.visibility === "organization" && current.deck.visibility !== "organization");
     if (changesOrganizationBoundary) {
       await requireOrganizationMembership(container, actor, nextOrganizationId);
+    }
+    const resourceOrganizationId =
+      nextVisibility === "organization" ? nextOrganizationId : undefined;
+    if (body.themeId) {
+      await container.libraryService.requireTheme(actor, body.themeId, resourceOrganizationId);
+    }
+    if (body.document) {
+      await container.libraryService.requireAssets(
+        actor,
+        referencedAssetIds(body.document),
+        resourceOrganizationId,
+      );
     }
 
     const result = await container.deckService.updateDeck({

@@ -14,6 +14,10 @@ const mocks = vi.hoisted(() => ({
   getOrganizationMembership: vi.fn(),
   getThemeById: vi.fn(),
   getAssetById: vi.fn(),
+  listThemes: vi.fn(),
+  listAssets: vi.fn(),
+  requireTheme: vi.fn(),
+  requireAssets: vi.fn(),
 }));
 
 vi.mock("@/server/auth", () => ({
@@ -68,6 +72,8 @@ beforeEach(() => {
   mocks.effectiveRole.mockResolvedValue("owner");
   mocks.getThemeById.mockResolvedValue(null);
   mocks.getAssetById.mockResolvedValue(null);
+  mocks.listThemes.mockResolvedValue([]);
+  mocks.listAssets.mockResolvedValue([]);
   mocks.getServerContainer.mockReturnValue({
     deckService: {
       readDeck: mocks.readDeck,
@@ -81,6 +87,12 @@ beforeEach(() => {
       getOrganizationMembership: mocks.getOrganizationMembership,
       getThemeById: mocks.getThemeById,
       getAssetById: mocks.getAssetById,
+    },
+    libraryService: {
+      listThemes: mocks.listThemes,
+      listAssets: mocks.listAssets,
+      requireTheme: mocks.requireTheme,
+      requireAssets: mocks.requireAssets,
     },
   } as unknown as ServerContainer);
 });
@@ -96,6 +108,7 @@ describe("/api/decks/[deckId]", () => {
         revision,
         access: "owner",
         theme: null,
+        themes: [],
         assets: [],
       },
     });
@@ -119,6 +132,41 @@ describe("/api/decks/[deckId]", () => {
         expectedRevision: 1,
         document: revision.document,
         metadata: expect.objectContaining({ title: "After" }),
+      }),
+    );
+  });
+
+  it("validates selected themes and referenced assets before saving a revision", async () => {
+    const nextDocument = {
+      ...revision.document,
+      pages: [
+        {
+          id: "page-one",
+          template: "cover" as const,
+          title: "After",
+          backgroundAssetId: "asset-cover",
+          notes: "",
+        },
+      ],
+    };
+    const request = new Request("http://localhost/api/decks/deck-test", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        expectedRevision: 1,
+        themeId: "theme-selected",
+        document: nextDocument,
+      }),
+    });
+    const response = await PATCH(request, context);
+
+    expect(response.status).toBe(200);
+    expect(mocks.requireTheme).toHaveBeenCalledWith(actor, "theme-selected", undefined);
+    expect(mocks.requireAssets).toHaveBeenCalledWith(actor, ["asset-cover"], undefined);
+    expect(mocks.updateDeck).toHaveBeenCalledWith(
+      expect.objectContaining({
+        document: nextDocument,
+        metadata: expect.objectContaining({ themeId: "theme-selected" }),
       }),
     );
   });

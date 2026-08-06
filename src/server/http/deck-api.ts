@@ -50,17 +50,21 @@ export async function deckDetailData(
   actor: ActorContext,
   result: DeckReadResult,
 ): Promise<DeckDetail> {
+  const resourceOrganizationId =
+    result.deck.visibility === "organization" ? result.deck.organizationId : undefined;
   const accessPromise = container.deckPermissionService.effectiveRole(actor, result.deck);
   const themePromise = result.deck.themeId
     ? container.storage.getThemeById(result.deck.themeId)
     : Promise.resolve(null);
-  const assetsPromise = Promise.all(
+  const referencedAssetsPromise = Promise.all(
     referencedAssetIds(result.revision.document).map((id) => container.storage.getAssetById(id)),
   );
-  const [access, theme, assetCandidates] = await Promise.all([
+  const [access, theme, availableThemes, availableAssets, referencedAssets] = await Promise.all([
     accessPromise,
     themePromise,
-    assetsPromise,
+    container.libraryService.listThemes({ actor, organizationId: resourceOrganizationId }),
+    container.libraryService.listAssets({ actor, organizationId: resourceOrganizationId }),
+    referencedAssetsPromise,
   ]);
   if (!access) {
     throw new PermissionDeniedError("view", result.deck.id);
@@ -69,7 +73,21 @@ export async function deckDetailData(
     ...result,
     access,
     theme,
-    assets: assetCandidates.filter((asset) => asset !== null),
+    themes: [
+      ...new Map(
+        [...availableThemes, ...(theme ? [theme] : [])].map((candidate) => [
+          candidate.id,
+          candidate,
+        ]),
+      ).values(),
+    ],
+    assets: [
+      ...new Map(
+        [...availableAssets, ...referencedAssets.filter((asset) => asset !== null)].map(
+          (candidate) => [candidate.id, candidate],
+        ),
+      ).values(),
+    ],
   };
 }
 

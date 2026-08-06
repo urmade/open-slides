@@ -1,37 +1,35 @@
-import { ImagePlus } from "lucide-react";
 import type { Metadata } from "next";
 
-import { SectionPlaceholder } from "@/components/section-placeholder";
+import { AssetCatalog } from "@/components/asset-catalog";
+import { getServerContainer } from "@/server/container";
+import { getWorkspaceContext } from "@/server/workspace-context";
 
 export const metadata: Metadata = {
   title: "Assets",
 };
 
-export default function AssetsPage() {
+export default async function AssetsPage() {
+  const { actor } = await getWorkspaceContext();
+  const assets = await getServerContainer().libraryService.listAssets({ actor });
+
   return (
-    <SectionPlaceholder
-      folio="03 · Assets"
-      title="A considered library for every visual."
-      description="Organize source imagery and brand material before it enters a presentation."
-      status="Uploads coming later"
-    >
-      <div className="placeholder-copy">
-        <span className="placeholder-icon">
-          <ImagePlus aria-hidden="true" />
-        </span>
-        <p className="folio-label">Asset desk</p>
-        <h2>Keep evidence, imagery, and identity in one governed place.</h2>
-        <p className="placeholder-description">
-          Upload, tagging, and usage tracking will arrive with the asset workflow.
-        </p>
-      </div>
-      <div className="asset-drop-preview" aria-hidden="true">
-        <div className="asset-preview-orbit asset-preview-orbit-one" />
-        <div className="asset-preview-orbit asset-preview-orbit-two" />
-        <ImagePlus size={34} strokeWidth={1.5} />
-        <strong>Drop zone reserved</strong>
-        <span>Images · diagrams · brand marks</span>
-      </div>
-    </SectionPlaceholder>
+    <div className="workspace-page library-page">
+      <header className="page-heading library-page-heading">
+        <div>
+          <p className="folio-label accent-folio">03 · Assets</p>
+          <h1>A considered library for every visual.</h1>
+          <p>Use governed artwork and brand material without hunting for file identifiers.</p>
+        </div>
+        <div className="library-count">
+          <strong>{assets.length}</strong>
+          <span>{assets.length === 1 ? "asset" : "assets"}</span>
+        </div>
+      </header>
+      <AssetCatalog assets={assets} />
+      <footer className="page-folio-footer">
+        <span>Global and organization artwork</span>
+        <span>03 / Assets</span>
+      </footer>
+    </div>
   );
 }

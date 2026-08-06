@@ -33,6 +33,7 @@ const asset: Asset = {
   byteSize: 42,
   storageKey: "/assets/hero.png",
   altText: "Hero",
+  attributionNotes: null,
   createdAt: timestamp,
 };
 

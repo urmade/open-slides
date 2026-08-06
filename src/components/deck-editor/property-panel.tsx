@@ -3,6 +3,7 @@
 import { Copy, Trash2 } from "lucide-react";
 
 import type { BulletItem, CardsPage, DeckPage, TwoColumnPage } from "@/domain/deck-document";
+import type { Asset } from "@/domain/entities";
 import { changePageTemplate, type PageTemplate } from "@/features/deck-editor/page-operations";
 
 type PropertyPanelProps = {
@@ -10,6 +11,7 @@ type PropertyPanelProps = {
   pageNumber: number;
   pageCount: number;
   canEdit: boolean;
+  assets: Asset[];
   onChange: (page: DeckPage) => void;
   onDuplicate?: () => void;
   onDelete?: () => void;
@@ -78,6 +80,40 @@ function TextAreaField({
         value={value ?? ""}
         onChange={(event) => onChange(event.target.value)}
       />
+    </label>
+  );
+}
+
+function AssetField({
+  label,
+  value,
+  assets,
+  onChange,
+  required = false,
+}: {
+  label: string;
+  value?: string;
+  assets: Asset[];
+  onChange: (value: string) => void;
+  required?: boolean;
+}) {
+  const selectedIsUnavailable = value && !assets.some((asset) => asset.id === value);
+  return (
+    <label className="editor-property-field">
+      <span>{label}</span>
+      <select
+        required={required}
+        value={value ?? ""}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value="">{required ? "Select an asset" : "No asset"}</option>
+        {selectedIsUnavailable ? <option value={value}>{value} · unavailable</option> : null}
+        {assets.map((asset) => (
+          <option key={asset.id} value={asset.id}>
+            {asset.fileName}
+          </option>
+        ))}
+      </select>
     </label>
   );
 }
@@ -196,9 +232,11 @@ function ColumnEditor({
 
 function CardsEditor({
   cards,
+  assets,
   onChange,
 }: {
   cards: CardsPage["cards"];
+  assets: Asset[];
   onChange: (cards: CardsPage["cards"]) => void;
 }) {
   return (
@@ -251,9 +289,10 @@ function CardsEditor({
               )
             }
           />
-          <Field
-            label="Asset ID"
+          <AssetField
+            label="Artwork"
             value={card.assetId}
+            assets={assets}
             onChange={(assetId) =>
               onChange(
                 cards.map((candidate, cardIndex) =>
@@ -312,9 +351,11 @@ function CommonTitleFields({
 
 function TemplateFields({
   page,
+  assets,
   onChange,
 }: {
   page: DeckPage;
+  assets: Asset[];
   onChange: (page: DeckPage) => void;
 }) {
   switch (page.template) {
@@ -332,9 +373,10 @@ function TemplateFields({
             value={page.presenter}
             onChange={(presenter) => onChange({ ...page, presenter: optional(presenter) })}
           />
-          <Field
-            label="Background asset ID"
+          <AssetField
+            label="Background artwork"
             value={page.backgroundAssetId}
+            assets={assets}
             onChange={(backgroundAssetId) =>
               onChange({ ...page, backgroundAssetId: optional(backgroundAssetId) })
             }
@@ -382,7 +424,11 @@ function TemplateFields({
       return (
         <>
           <CommonTitleFields page={page} onChange={onChange} />
-          <CardsEditor cards={page.cards} onChange={(cards) => onChange({ ...page, cards })} />
+          <CardsEditor
+            cards={page.cards}
+            assets={assets}
+            onChange={(cards) => onChange({ ...page, cards })}
+          />
         </>
       );
     case "quote":
@@ -411,10 +457,11 @@ function TemplateFields({
       return (
         <>
           <CommonTitleFields page={page} onChange={onChange} />
-          <Field
-            label="Asset ID"
+          <AssetField
+            label="Artwork"
             required
             value={page.assetId}
+            assets={assets}
             onChange={(assetId) => onChange({ ...page, assetId })}
           />
           <TextAreaField
@@ -486,6 +533,7 @@ export function PropertyPanel({
   pageNumber,
   pageCount,
   canEdit,
+  assets,
   onChange,
   onDuplicate,
   onDelete,
@@ -559,7 +607,7 @@ export function PropertyPanel({
             ))}
           </select>
         </label>
-        <TemplateFields page={page} onChange={onChange} />
+        <TemplateFields page={page} assets={assets} onChange={onChange} />
         <div className="editor-notes-section">
           <TextAreaField
             label="Speaker notes"

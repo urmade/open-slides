@@ -662,6 +662,34 @@
   justify-self: end;
 }
 
+.editor-theme-select {
+  height: 36px;
+  padding: 0 9px;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+}
+
+.editor-theme-select > span {
+  color: var(--ink-faint);
+  font-size: 0.55rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.editor-theme-select select {
+  max-width: 142px;
+  border: 0;
+  outline: 0;
+  color: var(--ink);
+  background: transparent;
+  font-size: 0.64rem;
+  font-weight: 700;
+}
+
 .editor-export {
   position: relative;
 }

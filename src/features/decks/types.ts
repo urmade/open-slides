@@ -15,6 +15,7 @@ export type DeckDetail = {
   revision: DeckRevision;
   access: AccessibleDeckRole;
   theme: Theme | null;
+  themes: Theme[];
   assets: Asset[];
 };
 

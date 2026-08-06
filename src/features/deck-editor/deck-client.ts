@@ -57,6 +57,7 @@ export async function saveDeckDocument(input: {
   deckId: string;
   expectedRevision: number;
   document: DeckDocumentV1;
+  themeId: string | null;
 }): Promise<DeckSummary> {
   const response = await fetch(`/api/decks/${encodeURIComponent(input.deckId)}`, {
     method: "PATCH",
@@ -67,6 +68,7 @@ export async function saveDeckDocument(input: {
     body: JSON.stringify({
       expectedRevision: input.expectedRevision,
       document: input.document,
+      themeId: input.themeId,
       message: "Autosaved editor changes",
     }),
   });

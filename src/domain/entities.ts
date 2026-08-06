@@ -110,12 +110,13 @@ export const AssetSchema = z
   .object({
     id: EntityIdSchema,
     organizationId: EntityIdSchema.nullable(),
-    ownerId: EntityIdSchema,
+    ownerId: EntityIdSchema.nullable(),
     fileName: z.string().trim().min(1).max(500),
     mediaType: z.string().trim().min(1).max(200),
     byteSize: z.number().int().nonnegative(),
     storageKey: z.string().trim().min(1).max(1_000),
     altText: z.string().trim().min(1).max(1_000).nullable(),
+    attributionNotes: z.string().trim().min(1).max(2_000).nullable(),
     createdAt: TimestampSchema,
   })
   .strict();
@@ -125,12 +126,20 @@ export const GenerationJobSchema = z
     id: EntityIdSchema,
     actorId: EntityIdSchema,
     organizationId: EntityIdSchema.nullable(),
+    title: z.string().trim().min(1).max(500),
     deckId: EntityIdSchema.nullable(),
+    resultRevision: z.number().int().positive().nullable(),
     prompt: z.string().trim().min(1).max(100_000),
-    status: z.enum(["queued", "running", "succeeded", "failed", "cancelled"]),
+    themeId: EntityIdSchema,
+    coverAssetId: EntityIdSchema.nullable(),
+    pageCount: z.number().int().min(3).max(12),
+    visibility: DeckVisibilitySchema,
+    idempotencyKey: z.string().trim().min(8).max(200),
+    status: z.enum(["queued", "running", "succeeded", "failed"]),
     error: z.string().trim().min(1).max(10_000).nullable(),
     createdAt: TimestampSchema,
     updatedAt: TimestampSchema,
+    startedAt: TimestampSchema.nullable(),
     completedAt: TimestampSchema.nullable(),
   })
   .strict();

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { DeterministicDeckGenerator } from "@/server/adapters/local/deterministic-deck-generator";
 import {
   LocalJsonDatabaseAdapter,
   type LocalJsonDatabaseOptions,
@@ -10,6 +11,8 @@ import { AuthService } from "@/server/services/auth-service";
 import { DeckPermissionService } from "@/server/services/deck-permission-service";
 import { DeckService } from "@/server/services/deck-service";
 import { ExportService } from "@/server/services/export-service";
+import { GenerationService } from "@/server/services/generation-service";
+import { LibraryService } from "@/server/services/library-service";
 
 export type ServerContainer = {
   storage: LocalJsonDatabaseAdapter;
@@ -17,6 +20,8 @@ export type ServerContainer = {
   deckPermissionService: DeckPermissionService;
   deckService: DeckService;
   exportService: ExportService;
+  generationService: GenerationService;
+  libraryService: LibraryService;
 };
 
 export type ServerContainerOptions = {
@@ -36,6 +41,19 @@ export function createServerContainer(options: ServerContainerOptions = {}): Ser
     collaborators: storage,
     organizations: storage,
   });
+  const libraryService = new LibraryService({
+    assets: storage,
+    organizations: storage,
+    themes: storage,
+  });
+
+  const deckService = new DeckService(
+    {
+      collaborators: storage,
+      decks: storage,
+    },
+    deckPermissionService,
+  );
 
   return {
     storage,
@@ -44,13 +62,7 @@ export function createServerContainer(options: ServerContainerOptions = {}): Ser
       users: storage,
     }),
     deckPermissionService,
-    deckService: new DeckService(
-      {
-        collaborators: storage,
-        decks: storage,
-      },
-      deckPermissionService,
-    ),
+    deckService,
     exportService: new ExportService(
       {
         decks: storage,
@@ -58,6 +70,13 @@ export function createServerContainer(options: ServerContainerOptions = {}): Ser
       },
       deckPermissionService,
     ),
+    generationService: new GenerationService({
+      deckGenerator: new DeterministicDeckGenerator(),
+      decks: deckService,
+      jobs: storage,
+      library: libraryService,
+    }),
+    libraryService,
   };
 }
 

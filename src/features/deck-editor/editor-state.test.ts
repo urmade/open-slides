@@ -53,6 +53,21 @@ describe("editor state", () => {
     expect(state.document.pages[0]).toMatchObject({ title: "Still editing" });
   });
 
+  it("marks theme selection dirty and preserves it through revision saves", () => {
+    let state = createEditorState(documentWithTitle("Initial"), 2, "theme-one");
+    state = editorReducer(state, { type: "set-theme", themeId: "theme-two" });
+    const sequence = state.sequence;
+
+    expect(state).toMatchObject({ themeId: "theme-two", saveStatus: "dirty" });
+    state = editorReducer(state, { type: "save-start" });
+    state = editorReducer(state, { type: "save-success", sequence, revision: 3 });
+    expect(state).toMatchObject({
+      themeId: "theme-two",
+      revision: 3,
+      saveStatus: "saved",
+    });
+  });
+
   it("makes revision conflicts explicit and supports both resolution paths", () => {
     let state = createEditorState(documentWithTitle("Local"), 2);
     state = editorReducer(state, { type: "edit", document: documentWithTitle("Local edit") });
@@ -73,6 +88,7 @@ describe("editor state", () => {
       type: "load-server",
       document: documentWithTitle("Server"),
       revision: 4,
+      themeId: null,
     });
     expect(loadServer.saveStatus).toBe("saved");
     expect(loadServer.past).toEqual([]);
