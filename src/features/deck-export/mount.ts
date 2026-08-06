@@ -1,4 +1,5 @@
 import { createElement } from "react";
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 
 import { SLIDE_HEIGHT, SLIDE_WIDTH } from "@/features/deck-editor/rendering";
@@ -61,7 +62,7 @@ export function mountSlideModule(
     container.appendChild(frame);
     frames.push(frame);
     const root = createRoot(host);
-    root.render(createElement(Page));
+    flushSync(() => root.render(createElement(Page)));
     roots.push(root);
   }
 

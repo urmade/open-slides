@@ -1,5 +1,6 @@
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
+import { strFromU8, unzipSync } from "fflate";
 
 test("redirects to the authenticated deck library", async ({ page }) => {
   await page.goto("/");
@@ -120,6 +121,12 @@ test("generates, edits, presents, and exports an editable deck", async ({ page }
     throw new Error("Playwright did not expose a downloaded PPTX path");
   }
   expect((await stat(downloadPath)).size).toBeGreaterThan(5_000);
+  const files = unzipSync(new Uint8Array(await readFile(downloadPath)));
+  const firstSlide = files["ppt/slides/slide1.xml"];
+  if (!firstSlide) {
+    throw new Error("Downloaded PPTX did not contain its first slide");
+  }
+  expect(strFromU8(firstSlide)).toContain("Generation export verified");
 
   if (!presentHref) {
     throw new Error("Present link did not include a destination");
