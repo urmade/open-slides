@@ -39,3 +39,21 @@ npm run sync:skills
 Then re-copy or re-apply Cursor adaptations to `.cursor/skills/` — `sync:skills` writes to `.agents/skills/` and `.claude/skills/` (Claude Code format), not `.cursor/skills/`.
 
 `npm run dev` detects drift on startup and offers to sync. Preview changes with `npm exec open-slide sync:skills --dry-run`.
+
+## Cursor Cloud specific instructions
+
+This repo is a two-project workspace, each with its own package manager (the startup update script installs both):
+
+- `my-deck/` — this deck workspace. Uses **npm** (`npm install`, then `npm run dev`). Consumes the *published* `@open-slide/core`.
+- `open-slide-framework/` — the open-slide framework/runtime (pnpm + Turbo monorepo). Uses **pnpm** (`pnpm install`). Its own dev/build/test/lint commands are documented in `open-slide-framework/AGENTS.md`.
+
+Running the deck (two servers, see the `spin-up-dev-servers` rule for details):
+
+- **5173** — `cd my-deck && npm run dev` (deck against the published core).
+- **5174** — `cd my-deck && node ../open-slide-framework/packages/core/bin.js dev --port 5174 --no-skills-check` (same deck against the *local* framework core, for the unreleased editable-PPTX export). This does not require building the framework first — its `packages/core` is run directly.
+
+Notes for future agents:
+
+- Use the ambient `node`/`npm`/`pnpm` on `PATH`. The `spin-up-dev-servers` rule references `$HOME/.local/node-v22.16.0/bin`, which does not exist here; ignore that path.
+- `open-slide dev` prints a "Skills out of date … run sync:skills" warning on startup. It is harmless — the server still serves on the port.
+- Framework health checks: `pnpm -C open-slide-framework test` (vitest, all pass) and `pnpm -C open-slide-framework build` (all packages, including the `web` Next.js site) both succeed. **`pnpm typecheck` and `pnpm check` (biome) currently fail on pre-existing errors in `packages/core/src/app/lib/export-pptx-native.ts`** (non-null assertions + a type/unused-var error) — these are committed issues unrelated to environment setup, so do not assume you broke the toolchain.
